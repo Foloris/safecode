@@ -13,7 +13,7 @@
 - 禁止 LangChain AgentExecutor / AutoGen / CrewAI / LlamaIndex agent runner。
 - 核心机制必须用 MockLLM、无网络做单元测试。
 - 永不提交 API Key；钥匙串 service 名为 `safecode-harness`。
-- 默认 LLM：`base_url=https://njusehub.info/v1`，`model=gpt-4o-mini`。
+- 默认 LLM：`base_url=https://njusehub.info/v1`，`model=deepseek-v4-flash`。
 - HITL 不做会话级「记住已批准」。
 - v1 不做 `.env` 凭据回退。
 - 强制 TDD：红 → 绿 → 重构；先有失败测试再写实现。

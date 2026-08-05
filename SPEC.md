@@ -64,7 +64,7 @@
 
 - **接口：** `complete(messages: list[Message], tools: list[ToolSpec]) -> LLMResult`，其中 `LLMResult` 为 `FinalText(content)` 或 `ToolCall(action: Action)`。
 - **实现：**
-  - `OpenAICompatLLM`：HTTP 调用 OpenAI 兼容 Chat Completions；默认 `base_url=https://njusehub.info/v1`；默认 `model=gpt-4o-mini`（可在 `safecode.yaml` 覆盖为网关实际可用模型名）。
+  - `OpenAICompatLLM`：HTTP 调用 OpenAI 兼容 Chat Completions；默认 `base_url=https://njusehub.info/v1`；默认 `model=deepseek-v4-flash`（可在 `safecode.yaml` 覆盖）。
   - `MockLLM`：按预设脚本返回下一步动作/文本；用于单测与演示模式。
 - **边界：** 禁止在本模块实现 agent 编排；只做单次补全与响应解析。
 - **错误：** 网络/401/超时 → 抛出可捕获的 `LLMError`；上层转为任务失败事件；日志不打印 key。

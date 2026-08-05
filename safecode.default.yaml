@@ -3,7 +3,7 @@ workspace: examples/sandbox_repo
 llm:
   provider: mock
   base_url: https://njusehub.info/v1
-  model: gpt-4o-mini
+  model: deepseek-v4-flash
 hitl:
   timeout_sec: 300
 guardrails:

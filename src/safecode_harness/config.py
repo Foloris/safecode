@@ -12,7 +12,7 @@ import yaml
 class LLMConfig:
     provider: str = "mock"
     base_url: str = "https://njusehub.info/v1"
-    model: str = "gpt-4o-mini"
+    model: str = "deepseek-v4-flash"
 
 
 @dataclass
@@ -57,7 +57,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         llm=LLMConfig(
             provider=str(llm_raw.get("provider", "mock")),
             base_url=str(llm_raw.get("base_url", "https://njusehub.info/v1")),
-            model=str(llm_raw.get("model", "gpt-4o-mini")),
+            model=str(llm_raw.get("model", "deepseek-v4-flash")),
         ),
         hitl=HITLConfig(timeout_sec=float(hitl_raw.get("timeout_sec", 300.0))),
         guardrails=GuardConfig(
