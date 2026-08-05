@@ -57,12 +57,29 @@ def test_create_session_with_mock(tmp_path):
     assert "events" in ev.json()
 
 
+def test_llm_defaults_endpoint(tmp_path):
+    keyring.set_keyring(MemoryKeyring())
+    cfg = _demo_config(tmp_path)
+    cfg.llm.model = "deepseek-v4-flash"
+    cfg.llm.base_url = "https://njusehub.info/v1"
+    client = TestClient(create_app(cfg))
+    r = client.get("/api/llm/defaults")
+    assert r.status_code == 200
+    assert r.json()["model"] == "deepseek-v4-flash"
+    assert "njusehub" in r.json()["base_url"]
+
+
 def test_real_llm_requires_key(tmp_path):
     keyring.set_keyring(MemoryKeyring())
     client = TestClient(create_app(_demo_config(tmp_path)))
     r = client.post(
         "/api/sessions",
-        json={"task": "hi", "workspace": str(tmp_path), "use_real_llm": True},
+        json={
+            "task": "hi",
+            "workspace": str(tmp_path),
+            "use_real_llm": True,
+            "model": "deepseek-v4-flash",
+        },
     )
     assert r.status_code == 400
     assert "API Key" in r.json()["detail"]

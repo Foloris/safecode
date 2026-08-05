@@ -30,6 +30,9 @@
           <input type="checkbox" id="use-real-llm" />
           使用真实大模型（需先保存 API Key；默认 Mock 演示）
         </label>
+        <input id="llm-model" placeholder="模型名（可改）" />
+        <input id="llm-base-url" placeholder="Base URL（可改）" />
+        <p class="hint">以上两项留空则用配置默认值；真实 LLM 时生效。</p>
         <button type="submit">启动</button>
       </form>
       <p id="session-id"></p>

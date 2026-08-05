@@ -29,6 +29,8 @@ class CreateSessionBody(BaseModel):
     task: str
     workspace: str | None = None
     use_real_llm: bool = False
+    model: str | None = None
+    base_url: str | None = None
 
 
 class CredentialBody(BaseModel):
@@ -57,6 +59,13 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     app.state.config = cfg
     app.state.creds = creds
     app.state.sessions = sessions
+
+    @app.get("/api/llm/defaults")
+    def llm_defaults() -> dict[str, str]:
+        return {
+            "base_url": cfg.llm.base_url,
+            "model": cfg.llm.model,
+        }
 
     @app.get("/api/credentials/status")
     def credentials_status() -> dict[str, bool]:
@@ -95,11 +104,13 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
                     detail="真实 LLM 需要先配置 API Key（页面凭据区或 safecode cred set）",
                 )
             llm = OpenAICompatLLM(
-                base_url=cfg.llm.base_url,
+                base_url=(body.base_url or cfg.llm.base_url).rstrip("/"),
                 api_key=api_key,
-                model=cfg.llm.model,
+                model=(body.model or cfg.llm.model).strip() or cfg.llm.model,
             )
             llm_mode = "real"
+            used_model = (body.model or cfg.llm.model).strip() or cfg.llm.model
+            used_base = (body.base_url or cfg.llm.base_url).rstrip("/")
         else:
             llm = MockLLM(
                 [
@@ -108,6 +119,8 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
                 ]
             )
             llm_mode = "mock"
+            used_model = "mock"
+            used_base = ""
 
         hitl = HITLStateMachine(timeout_sec=cfg.hitl.timeout_sec)
         loop = AgentLoop(
@@ -142,6 +155,8 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             "id": session_id,
             "status": session.status.value,
             "llm_mode": llm_mode,
+            "model": used_model,
+            "base_url": used_base,
         }
 
     @app.get("/api/sessions/{session_id}/events")

@@ -62,6 +62,7 @@ label.check input {
   margin: 0;
 }
 .error { color: #e07070; min-height: 1.2em; }
+.hint { color: var(--muted); font-size: 0.85rem; margin: 0.25rem 0 0.5rem; }
 #events {
   min-height: 10rem;
   overflow: auto;
