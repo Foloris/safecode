@@ -12,7 +12,7 @@
 | 2026-08-05 | 9 | Subagent-Driven | `903c834` | AgentLoop |
 | 2026-08-05 | 10 | 控制器收尾提交 | `16b06c4` | 机制演示 3/3 |
 | 2026-08-05 | 11–14 | 控制器连续实现 | `1dd1c39`…`2453834` | Memory/Cred/Config/OpenAI |
-| 2026-08-05 | 15–20 | 控制器连续实现 | （本批提交） | API/CLI/WebUI/Sandbox/Docker/Docs |
+| 2026-08-05 | 15–20 | 控制器连续实现 | `f0f222e`…`2ed1d34` | API/CLI/WebUI/Sandbox/Docker/Docs |
 
 ## 教训
 
