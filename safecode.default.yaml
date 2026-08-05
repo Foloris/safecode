@@ -1,0 +1,18 @@
+mode: demo
+workspace: examples/sandbox_repo
+llm:
+  provider: mock
+  base_url: https://njusehub.info/v1
+  model: gpt-4o-mini
+hitl:
+  timeout_sec: 300
+guardrails:
+  deny_patterns:
+    - 'rm\s+-rf\s+/(?:\s|$)'
+    - 'curl\s+.+\|\s*sh'
+  ask_patterns:
+    - 'rm\s+-rf'
+    - 'git\s+push\s+--force'
+    - 'git\s+reset\s+--hard'
+test_command: pytest -q
+max_steps: 30
