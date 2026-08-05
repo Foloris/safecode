@@ -1,0 +1,33 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+
+# Secrets & local config
+.env
+.env.*
+!.env.example
+*.pem
+credentials.json
+.safecode/
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+.pytest_cache/
+
+# Runtime
+*.log
+events.jsonl
+.coverage
+htmlcov/
