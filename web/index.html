@@ -4,53 +4,104 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>SafeCode Harness</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <main>
-    <h1>SafeCode Harness</h1>
-    <p class="sub">本地安全 Coding Agent · 治理护栏 / HITL / 反馈闭环</p>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand">
+          <span class="brand-mark">S</span>
+          <div>
+            <strong>SafeCode</strong>
+            <p>治理 · HITL · 反馈</p>
+          </div>
+        </div>
+        <button id="new-task-btn" class="new-task-btn" type="button">＋ 新建任务</button>
+      </div>
+      <div class="session-list">
+        <p class="sidebar-empty">本会话事件见右侧轨迹。<br />重启服务后 session 会清空。</p>
+      </div>
+      <div class="sidebar-foot">
+        <p id="cred-status" class="cred-mini">检查凭据…</p>
+      </div>
+    </aside>
 
-    <section>
-      <h2>凭据</h2>
-      <p id="cred-status">状态：检查中…</p>
-      <form id="cred-form">
-        <input type="password" id="api-key" placeholder="API Key" autocomplete="off" />
-        <button type="submit">保存</button>
-        <button type="button" id="cred-clear">清除</button>
-      </form>
-    </section>
+    <main class="main">
+      <header class="hero">
+        <p class="eyebrow">AI4SE · Coding Agent Harness</p>
+        <h1 id="main-title">新任务</h1>
+        <p class="lede">本地安全 coding agent：围栏 / 护栏 / HITL，可切换 Mock 或真实大模型。</p>
+      </header>
 
-    <section>
-      <h2>任务</h2>
-      <form id="task-form">
-        <textarea id="task" rows="3" placeholder="描述要完成的 coding 任务"></textarea>
-        <input id="workspace" placeholder="workspace 路径（可选，默认沙箱）" />
-        <label class="check">
-          <input type="checkbox" id="use-real-llm" />
-          使用真实大模型（需先保存 API Key；默认 Mock 演示）
-        </label>
-        <input id="llm-model" placeholder="模型名（可改）" />
-        <input id="llm-base-url" placeholder="Base URL（可改）" />
-        <p class="hint">以上两项留空则用配置默认值；真实 LLM 时生效。</p>
-        <button type="submit">启动</button>
-      </form>
-      <p id="session-id"></p>
-      <p id="session-error" class="error"></p>
-    </section>
+      <div class="layout" id="composer">
+        <section class="panel">
+          <h2>凭据</h2>
+          <p id="cred-status-main" class="status-line">状态：检查中…</p>
+          <form id="cred-form" class="cred-form">
+            <input type="password" id="api-key" placeholder="API Key（不会回显）" autocomplete="off" />
+            <div class="btn-row">
+              <button type="submit">保存</button>
+              <button type="button" id="cred-clear" class="ghost">清除</button>
+            </div>
+          </form>
+        </section>
 
-    <section>
-      <h2>HITL</h2>
-      <input id="action-id" placeholder="action_id" />
-      <button type="button" id="hitl-approve">批准</button>
-      <button type="button" id="hitl-reject">拒绝</button>
-    </section>
+        <section class="panel">
+          <h2>任务</h2>
+          <form id="task-form">
+            <textarea id="task" rows="4" placeholder="输入任务目标，例如：列出工作区文件并说明结构…"></textarea>
+            <div class="field">
+              <span>Workspace</span>
+              <input type="text" id="workspace" placeholder="可选，默认沙箱 examples/sandbox_repo" />
+            </div>
+            <label class="check">
+              <input type="checkbox" id="use-real-llm" />
+              使用真实大模型（需先保存 API Key；默认 Mock）
+            </label>
+            <div class="field">
+              <span>Base URL</span>
+              <input type="text" id="llm-base-url" placeholder="可改" />
+            </div>
+            <div class="field">
+              <span>Model</span>
+              <input type="text" id="llm-model" placeholder="可改，默认 deepseek-v4-flash" />
+            </div>
+            <p class="hint">模型与 Base URL 留空则使用服务端默认配置。</p>
+            <div class="composer-actions">
+              <button type="submit" id="run-btn" class="primary">发送</button>
+            </div>
+          </form>
+          <p id="session-id" class="meta session-meta"></p>
+          <p id="session-error" class="error"></p>
+        </section>
+      </div>
 
-    <section>
-      <h2>事件</h2>
-      <pre id="events"></pre>
-    </section>
-  </main>
+      <section class="panel hitl-panel">
+        <h2>HITL 审批</h2>
+        <p class="hint">当护栏判定为 ask 时，把事件里的 action_id 填入后批准或拒绝。</p>
+        <div class="field">
+          <span>action_id</span>
+          <input type="text" id="action-id" placeholder="例如 call_xxx 或 d1" />
+        </div>
+        <div class="btn-row">
+          <button type="button" id="hitl-approve" class="primary">批准</button>
+          <button type="button" id="hitl-reject" class="danger">拒绝</button>
+        </div>
+      </section>
+
+      <section class="panel trace-panel">
+        <div class="trace-header">
+          <h2>运行轨迹</h2>
+          <p id="live-phase" class="live-phase">待命</p>
+        </div>
+        <div id="trace" class="trace-empty">填写任务后点击发送；Mock 会演示 list_dir，真实 LLM 会按模型调用工具。</div>
+      </section>
+    </main>
+  </div>
   <script src="/static/app.js"></script>
 </body>
 </html>
