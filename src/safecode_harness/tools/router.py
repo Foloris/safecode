@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from safecode_harness.models import Action
-from safecode_harness.tools import fs, shell
+from safecode_harness.tools import fs, shell, tests_runner
 
 
 class ToolRouter:
@@ -22,5 +22,7 @@ class ToolRouter:
             return fs.list_dir(self.root, args.get("path", "."))
         if tool == "run_shell":
             return shell.run_shell(self.root, args["command"])
+        if tool == "run_tests":
+            return tests_runner.run_tests(self.root, args.get("command", "pytest -q"))
 
         return f"unknown tool: {tool}"
