@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SafeCode Harness</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <main>
+    <h1>SafeCode Harness</h1>
+    <p class="sub">本地安全 Coding Agent · 治理护栏 / HITL / 反馈闭环</p>
+
+    <section>
+      <h2>凭据</h2>
+      <p id="cred-status">状态：检查中…</p>
+      <form id="cred-form">
+        <input type="password" id="api-key" placeholder="API Key" autocomplete="off" />
+        <button type="submit">保存</button>
+        <button type="button" id="cred-clear">清除</button>
+      </form>
+    </section>
+
+    <section>
+      <h2>任务</h2>
+      <form id="task-form">
+        <textarea id="task" rows="3" placeholder="描述要完成的 coding 任务"></textarea>
+        <input id="workspace" placeholder="workspace 路径（可选）" />
+        <button type="submit">启动</button>
+      </form>
+      <p id="session-id"></p>
+    </section>
+
+    <section>
+      <h2>HITL</h2>
+      <input id="action-id" placeholder="action_id" />
+      <button type="button" id="hitl-approve">批准</button>
+      <button type="button" id="hitl-reject">拒绝</button>
+    </section>
+
+    <section>
+      <h2>事件</h2>
+      <pre id="events"></pre>
+    </section>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>
