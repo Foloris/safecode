@@ -34,16 +34,24 @@ async function pollEvents() {
 
 document.getElementById("task-form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const errEl = document.getElementById("session-error");
+  errEl.textContent = "";
   const task = document.getElementById("task").value;
   const workspace = document.getElementById("workspace").value || null;
+  const use_real_llm = document.getElementById("use-real-llm").checked;
   const r = await fetch("/api/sessions", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ task, workspace }),
+    body: JSON.stringify({ task, workspace, use_real_llm }),
   });
   const data = await r.json();
+  if (!r.ok) {
+    errEl.textContent = data.detail || JSON.stringify(data);
+    return;
+  }
   currentSession = data.id;
-  document.getElementById("session-id").textContent = "session: " + currentSession;
+  document.getElementById("session-id").textContent =
+    "session: " + currentSession + " · LLM: " + (data.llm_mode || "?");
   if (pollTimer) clearInterval(pollTimer);
   pollTimer = setInterval(pollEvents, 800);
   pollEvents();

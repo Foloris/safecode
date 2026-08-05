@@ -49,6 +49,19 @@ button {
   width: auto;
   margin-right: 0.5rem;
 }
+label.check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.6rem 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+label.check input {
+  width: auto;
+  margin: 0;
+}
+.error { color: #e07070; min-height: 1.2em; }
 #events {
   min-height: 10rem;
   overflow: auto;

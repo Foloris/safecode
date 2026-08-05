@@ -16,7 +16,8 @@ from safecode_harness.governance.fence import WorkspaceFence
 from safecode_harness.governance.guardrail import Guardrail, GuardRules
 from safecode_harness.governance.hitl import HITLStateMachine
 from safecode_harness.llm.mock import MockLLM
-from safecode_harness.llm.port import FinalText, ToolCall
+from safecode_harness.llm.openai_compat import OpenAICompatLLM
+from safecode_harness.llm.port import FinalText, LLMPort, ToolCall
 from safecode_harness.loop import AgentLoop
 from safecode_harness.models import Action, HITLStatus, Session, SessionStatus
 from safecode_harness.tools.router import ToolRouter
@@ -27,6 +28,7 @@ WEB_DIR = Path(__file__).resolve().parents[3] / "web"
 class CreateSessionBody(BaseModel):
     task: str
     workspace: str | None = None
+    use_real_llm: bool = False
 
 
 class CredentialBody(BaseModel):
@@ -82,16 +84,31 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             mode=cfg.mode,
             status=SessionStatus.RUNNING,
         )
-        llm: MockLLM
-        if cfg.mode == "demo":
+
+        llm: LLMPort
+        llm_mode: str
+        if body.use_real_llm:
+            api_key = creds.get_key()
+            if not api_key:
+                raise HTTPException(
+                    status_code=400,
+                    detail="真实 LLM 需要先配置 API Key（页面凭据区或 safecode cred set）",
+                )
+            llm = OpenAICompatLLM(
+                base_url=cfg.llm.base_url,
+                api_key=api_key,
+                model=cfg.llm.model,
+            )
+            llm_mode = "real"
+        else:
             llm = MockLLM(
                 [
                     ToolCall(Action(id="d1", tool="list_dir", args={"path": "."})),
                     FinalText("demo complete (mock)"),
                 ]
             )
-        else:
-            llm = MockLLM([FinalText("local mock reply")])
+            llm_mode = "mock"
+
         hitl = HITLStateMachine(timeout_sec=cfg.hitl.timeout_sec)
         loop = AgentLoop(
             workspace=workspace,
@@ -114,13 +131,18 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
                 result = await loop.run(body.task)
                 session.status = SessionStatus.DONE
                 return result
-            except Exception:
+            except Exception as exc:
                 session.status = SessionStatus.FAILED
+                loop._emitter.emit("error", {"reason": str(exc)})
                 raise
 
         handle = asyncio.create_task(_runner())
         sessions[session_id] = SessionRuntime(session, loop, handle)
-        return {"id": session_id, "status": session.status.value}
+        return {
+            "id": session_id,
+            "status": session.status.value,
+            "llm_mode": llm_mode,
+        }
 
     @app.get("/api/sessions/{session_id}/events")
     def session_events(session_id: str) -> dict[str, Any]:

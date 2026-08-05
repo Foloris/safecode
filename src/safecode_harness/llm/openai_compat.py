@@ -24,9 +24,20 @@ class OpenAICompatLLM:
         self._client = client or httpx.Client(timeout=60.0)
 
     def complete(self, messages: list[Message], tools: list[ToolSpec]) -> FinalText | ToolCall:
+        api_messages: list[dict[str, Any]] = []
+        for m in messages:
+            if m.role == "tool":
+                api_messages.append(
+                    {"role": "user", "content": f"[tool_result]\n{m.content}"}
+                )
+            elif m.role == "assistant" and m.content.startswith("tool_call "):
+                api_messages.append({"role": "assistant", "content": m.content})
+            else:
+                api_messages.append({"role": m.role, "content": m.content})
+
         payload: dict[str, Any] = {
             "model": self.model,
-            "messages": [{"role": m.role, "content": m.content} for m in messages],
+            "messages": api_messages,
         }
         if tools:
             payload["tools"] = [
@@ -40,6 +51,7 @@ class OpenAICompatLLM:
                 }
                 for t in tools
             ]
+            payload["tool_choice"] = "auto"
         headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",

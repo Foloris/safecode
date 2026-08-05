@@ -25,10 +25,15 @@
       <h2>任务</h2>
       <form id="task-form">
         <textarea id="task" rows="3" placeholder="描述要完成的 coding 任务"></textarea>
-        <input id="workspace" placeholder="workspace 路径（可选）" />
+        <input id="workspace" placeholder="workspace 路径（可选，默认沙箱）" />
+        <label class="check">
+          <input type="checkbox" id="use-real-llm" />
+          使用真实大模型（需先保存 API Key；默认 Mock 演示）
+        </label>
         <button type="submit">启动</button>
       </form>
       <p id="session-id"></p>
+      <p id="session-error" class="error"></p>
     </section>
 
     <section>

@@ -44,13 +44,28 @@ def test_credentials_status(tmp_path):
 def test_create_session_with_mock(tmp_path):
     keyring.set_keyring(MemoryKeyring())
     client = TestClient(create_app(_demo_config(tmp_path)))
-    r = client.post("/api/sessions", json={"task": "list files", "workspace": str(tmp_path)})
+    r = client.post(
+        "/api/sessions",
+        json={"task": "list files", "workspace": str(tmp_path), "use_real_llm": False},
+    )
     assert r.status_code == 200
     body = r.json()
     assert "id" in body
+    assert body["llm_mode"] == "mock"
     ev = client.get(f"/api/sessions/{body['id']}/events")
     assert ev.status_code == 200
     assert "events" in ev.json()
+
+
+def test_real_llm_requires_key(tmp_path):
+    keyring.set_keyring(MemoryKeyring())
+    client = TestClient(create_app(_demo_config(tmp_path)))
+    r = client.post(
+        "/api/sessions",
+        json={"task": "hi", "workspace": str(tmp_path), "use_real_llm": True},
+    )
+    assert r.status_code == 400
+    assert "API Key" in r.json()["detail"]
 
 
 def test_hitl_endpoint_accepts_approve(tmp_path):

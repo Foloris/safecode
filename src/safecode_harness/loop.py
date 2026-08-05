@@ -12,12 +12,59 @@ from safecode_harness.models import Event, HITLStatus, VerdictKind
 from safecode_harness.tools.router import ToolRouter
 
 _DEFAULT_TOOLS: list[ToolSpec] = [
-    ToolSpec("read_file", "Read a file in the workspace", {"type": "object"}),
-    ToolSpec("write_file", "Write a file in the workspace", {"type": "object"}),
-    ToolSpec("list_dir", "List a directory in the workspace", {"type": "object"}),
-    ToolSpec("run_shell", "Run a shell command in the workspace", {"type": "object"}),
-    ToolSpec("run_tests", "Run tests in the workspace", {"type": "object"}),
+    ToolSpec(
+        "read_file",
+        "Read a text file inside the workspace",
+        {
+            "type": "object",
+            "properties": {"path": {"type": "string"}},
+            "required": ["path"],
+        },
+    ),
+    ToolSpec(
+        "write_file",
+        "Create or overwrite a text file inside the workspace",
+        {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "content": {"type": "string"},
+            },
+            "required": ["path", "content"],
+        },
+    ),
+    ToolSpec(
+        "list_dir",
+        "List files in a directory inside the workspace",
+        {
+            "type": "object",
+            "properties": {"path": {"type": "string"}},
+        },
+    ),
+    ToolSpec(
+        "run_shell",
+        "Run a shell command with cwd inside the workspace",
+        {
+            "type": "object",
+            "properties": {"command": {"type": "string"}},
+            "required": ["command"],
+        },
+    ),
+    ToolSpec(
+        "run_tests",
+        "Run the project test command (default pytest)",
+        {
+            "type": "object",
+            "properties": {"command": {"type": "string"}},
+        },
+    ),
 ]
+
+_SYSTEM = (
+    "You are SafeCode, a coding agent confined to one workspace. "
+    "Use tools to inspect and edit files, run commands, and run tests. "
+    "Prefer small steps. When finished, reply with a short final answer and no tool call."
+)
 
 
 class AgentLoop:
@@ -45,7 +92,10 @@ class AgentLoop:
         self.events: list[Event] = self._emitter.events
 
     async def run(self, task: str) -> str:
-        self.messages = [Message(role="user", content=task)]
+        self.messages = [
+            Message(role="system", content=_SYSTEM),
+            Message(role="user", content=task),
+        ]
 
         for _ in range(self.max_steps):
             result = self.llm.complete(self.messages, _DEFAULT_TOOLS)
@@ -61,6 +111,12 @@ class AgentLoop:
             self._emitter.emit(
                 "action_proposed",
                 {"action_id": action.id, "tool": action.tool, "args": action.args},
+            )
+            self.messages.append(
+                Message(
+                    role="assistant",
+                    content=f"tool_call {action.tool} {action.args}",
+                )
             )
 
             fence_verdict = self.fence.check(action)
