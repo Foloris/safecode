@@ -1,0 +1,17 @@
+stages: [test, build]
+
+unit-test:
+  stage: test
+  image: python:3.11-bookworm
+  script:
+    - pip install -e ".[dev]"
+    - pytest -q
+
+build-image:
+  stage: build
+  image: docker:24
+  services: ["docker:24-dind"]
+  script:
+    - docker build -t safecode-harness:$CI_COMMIT_SHORT_SHA .
+  rules:
+    - if: $CI_COMMIT_BRANCH
