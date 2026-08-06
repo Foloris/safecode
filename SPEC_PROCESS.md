@@ -157,7 +157,7 @@ py -3.12 -m pytest tests/test_scaffold.py tests/test_models.py tests/test_fence.
 | Q5 git commit | **是**：冷启动默认不 commit |
 | Q6 前置 | **允许**最小 Task 1+2，再做 3 与 5；回报中标明前置 |
 
-**结论：** 冷启动门禁已通过并关闭（2026-08-05）。文档与测试证据见上。已进入 **Subagent-Driven**：Task 1/2/3/5 记入进度账本为 complete；下一实现任务为 **Task 4 Guardrail**。`cli.py` 延后至 Task 16。
+**结论：** 冷启动门禁已通过并关闭（2026-08-05）。文档与测试证据见上。已进入 **Subagent-Driven**：Task 1–5、6 已完成；继续 Task 7+。`cli.py` 延后至 Task 16。
 
 ---
 

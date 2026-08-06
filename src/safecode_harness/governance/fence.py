@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from safecode_harness.tools.fs import resolve_in_workspace
 from safecode_harness.models import Action, Verdict, VerdictKind
 
 _PATH_KEYS = ("path", "cwd")
@@ -12,8 +13,7 @@ class WorkspaceFence:
         self.root = root.resolve()
 
     def _candidate(self, raw: str) -> Path:
-        p = Path(raw)
-        return p if p.is_absolute() else (self.root / p)
+        return resolve_in_workspace(self.root, str(raw))
 
     def check(self, action: Action) -> Verdict | None:
         for key in _PATH_KEYS:

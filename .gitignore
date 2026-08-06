@@ -31,3 +31,11 @@ Thumbs.db
 events.jsonl
 .coverage
 htmlcov/
+
+# Local demo artifacts under sandbox (keep repo clean)
+examples/sandbox_repo/*.exe
+examples/sandbox_repo/out.txt
+examples/sandbox_repo/output.txt
+examples/sandbox_repo/palindrome.*
+examples/sandbox_repo/fizzbuzz.*
+examples/sandbox_repo/tmp_demo/

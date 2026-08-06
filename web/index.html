@@ -56,7 +56,7 @@
             <textarea id="task" rows="4" placeholder="输入任务目标，例如：列出工作区文件并说明结构…"></textarea>
             <div class="field">
               <span>Workspace</span>
-              <input type="text" id="workspace" placeholder="可选，默认沙箱 examples/sandbox_repo" />
+              <input type="text" id="workspace" placeholder="留空=默认沙箱根目录；路径相对该根，用 . 即可" />
             </div>
             <label class="check">
               <input type="checkbox" id="use-real-llm" />
@@ -80,19 +80,6 @@
         </section>
       </div>
 
-      <section class="panel hitl-panel">
-        <h2>HITL 审批</h2>
-        <p class="hint">当护栏判定为 ask 时，把事件里的 action_id 填入后批准或拒绝。</p>
-        <div class="field">
-          <span>action_id</span>
-          <input type="text" id="action-id" placeholder="例如 call_xxx 或 d1" />
-        </div>
-        <div class="btn-row">
-          <button type="button" id="hitl-approve" class="primary">批准</button>
-          <button type="button" id="hitl-reject" class="danger">拒绝</button>
-        </div>
-      </section>
-
       <section class="panel trace-panel">
         <div class="trace-header">
           <h2>运行轨迹</h2>
@@ -102,6 +89,31 @@
       </section>
     </main>
   </div>
+
+  <div id="hitl-overlay" class="hitl-overlay" hidden>
+    <div class="hitl-card" role="dialog" aria-modal="true" aria-labelledby="hitl-title">
+      <div class="hitl-card-head">
+        <span class="hitl-dot" aria-hidden="true"></span>
+        <div>
+          <p class="hitl-kicker">需要批准</p>
+          <h3 id="hitl-title">Agent 请求执行命令</h3>
+        </div>
+      </div>
+      <p id="hitl-reason" class="hitl-reason"></p>
+      <div class="hitl-cmd-wrap">
+        <div class="hitl-cmd-meta">
+          <span id="hitl-tool" class="hitl-tool">shell</span>
+          <span id="hitl-action-id" class="hitl-id"></span>
+        </div>
+        <pre id="hitl-command" class="hitl-command"></pre>
+      </div>
+      <div class="hitl-actions">
+        <button type="button" id="hitl-reject" class="danger">Deny</button>
+        <button type="button" id="hitl-approve" class="primary">Accept</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/static/app.js"></script>
 </body>
 </html>

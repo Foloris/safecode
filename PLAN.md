@@ -1,12 +1,37 @@
 # SafeCode Harness 实现计划（PLAN）
 
-> **给智能体执行者：** 必须使用技能 `superpowers:subagent-driven-development`（推荐）或 `superpowers:executing-plans`，按任务逐步实现。步骤使用复选框（`- [ ]`）跟踪。
+> **给智能体执行者：** 必须使用技能 `superpowers:subagent-driven-development`（推荐）或 `superpowers:executing-plans`，按任务逐步实现。步骤使用复选框（`- [x]`）跟踪。
 
 **目标：** 构建自研 Python Coding Agent Harness，以治理（WorkspaceFence、Guardrail、HITL）为主贡献；配套 MockLLM 确定性单测、Docker 演示 WebUI、OS 钥匙串凭据；禁止使用高层 agent 编排框架。
 
 **架构：** 单进程 FastAPI + CLI，包裹自研 `AgentLoop`。工具仅在 Fence → Guardrail → HITL 通过后执行。`LLMPort` 可切换 `OpenAICompatLLM` 与 `MockLLM`。演示模式默认使用沙箱仓库 + MockLLM。
 
 **技术栈：** Python 3.11+、FastAPI、httpx、keyring、PyYAML、pytest、Docker、GitLab CI（含 `unit-test` job）。
+
+
+## Task 完成状态（持续更新）
+
+| Task | 说明 | Commit |
+|------|------|--------|
+| 1–3,5 | 脚手架 / 模型 / Fence / HITL（冷启动基线） | 2d39634 |
+| 4 | Guardrail | afca3b7 |
+| 6 | LLMPort + MockLLM | 7ef8f2a |
+| 7 | Tools | 2c85736 |
+| 8 | TestFeedback | fa51f71 |
+| 9 | AgentLoop | 903c834 |
+| 10 | 机制演示 | 16b06c4 |
+| 11 | FileMemory | 1dd1c39 |
+| 12 | KeyringCredentials | f2154c3 |
+| 13 | DeclarativeConfig | f641416 |
+| 14 | OpenAICompatLLM | 2453834 |
+| 15 | FastAPI | f0f222e |
+| 16 | CLI | a0140d7 |
+| 17 | WebUI | 55008f3 |
+| 18 | Sandbox | 769a3cf |
+| 19 | Docker + GitLab CI | 20eecd5 |
+| 20 | README + AGENT_LOG | 2ed1d34 |
+
+> 后续 UI/治理体验见 ea94367 及之后 commits；步骤复选框已全部勾选。
 
 ## 全局约束
 
@@ -61,7 +86,7 @@
 **接口：**
 - 产出：可安装包 `safecode_harness`；`make test` 运行 pytest
 
-- [ ] **步骤 1：编写失败测试**
+- [x] **步骤 1：编写失败测试**
 
 ```python
 # tests/test_scaffold.py
@@ -70,12 +95,12 @@ def test_package_importable():
     assert safecode_harness.__version__ == "0.1.0"
 ```
 
-- [ ] **步骤 2：运行测试，确认失败**
+- [x] **步骤 2：运行测试，确认失败**
 
 运行：`pytest tests/test_scaffold.py -v`  
 期望：FAIL（模块不存在或无 `__version__`）
 
-- [ ] **步骤 3：编写最少实现**
+- [x] **步骤 3：编写最少实现**
 
 ```toml
 # pyproject.toml
@@ -124,12 +149,12 @@ demo-mechanisms:
 	pytest tests/test_mechanism_demo.py -v
 ```
 
-- [ ] **步骤 4：运行测试，确认通过**
+- [x] **步骤 4：运行测试，确认通过**
 
 运行：`pip install -e ".[dev]" && make test`  
 期望：脚手架测试 PASS
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
 ```bash
 git add pyproject.toml Makefile src/safecode_harness/__init__.py tests/test_scaffold.py
@@ -146,7 +171,7 @@ git commit -m "chore: scaffold safecode-harness package"
 **接口：**
 - 产出：`Action`、`Verdict`、`VerdictKind`、`HITLStatus`、`HITLDecision`、`Event`、`Session`、`MemoryRecord`（dataclass 或 pydantic）
 
-- [ ] **步骤 1：编写失败测试**
+- [x] **步骤 1：编写失败测试**
 
 ```python
 # tests/test_models.py
@@ -162,12 +187,12 @@ def test_action_fields():
     assert a.tool == "read_file"
 ```
 
-- [ ] **步骤 2：运行测试，确认失败**
+- [x] **步骤 2：运行测试，确认失败**
 
 运行：`pytest tests/test_models.py -v`  
 期望：FAIL（import 错误）
 
-- [ ] **步骤 3：编写最少实现**
+- [x] **步骤 3：编写最少实现**
 
 ```python
 # src/safecode_harness/models.py
@@ -239,12 +264,12 @@ class MemoryRecord:
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 ```
 
-- [ ] **步骤 4：运行测试，确认通过**
+- [x] **步骤 4：运行测试，确认通过**
 
 运行：`pytest tests/test_models.py -v`  
 期望：PASS
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
 ```bash
 git add src/safecode_harness/models.py tests/test_models.py
@@ -266,7 +291,7 @@ git commit -m "feat: add core domain models"
 - 在基础 3 用例之上，**必须**补最小符号链接逃逸用例；跨平台用「相对 `..` + 根外绝对路径」覆盖 POSIX/Windows 语义（Windows 下绝对路径用 `tmp_path.parent` 构造即可，不必为 Win 单独拆文件，除非本机可稳定创建 symlink）。
 - **禁止**照抄「先 `resolve()` 再 `is_symlink()`」的无效样例；应在跟随链接前用 `is_symlink()` / `lstat`，或比较「未跟随」与「跟随后」目标，可可靠检测则 fail-closed `deny`；无法解析同样 `deny`。
 
-- [ ] **步骤 1：编写失败测试**
+- [x] **步骤 1：编写失败测试**
 
 ```python
 # tests/test_fence.py
@@ -307,12 +332,12 @@ def test_denies_symlink_escaping_workspace(tmp_path: Path):
     assert v is not None and v.kind == VerdictKind.DENY
 ```
 
-- [ ] **步骤 2：运行测试，确认失败**
+- [x] **步骤 2：运行测试，确认失败**
 
 运行：`pytest tests/test_fence.py -v`  
 期望：FAIL
 
-- [ ] **步骤 3：编写最少实现（注意：先查 symlink，再 resolve 目标）**
+- [x] **步骤 3：编写最少实现（注意：先查 symlink，再 resolve 目标）**
 
 ```python
 # src/safecode_harness/governance/fence.py
@@ -355,12 +380,12 @@ class WorkspaceFence:
 
 > 实现者可简化 symlink 检测逻辑，但必须让 `test_denies_symlink_escaping_workspace` 在可创建 symlink 的环境通过；不可再使用「resolve 后再 is_symlink」的无效顺序。
 
-- [ ] **步骤 4：运行测试，确认通过**
+- [x] **步骤 4：运行测试，确认通过**
 
 运行：`pytest tests/test_fence.py -v`  
 期望：PASS（symlink 用例在无法建链的环境可为 skip，其余必须 PASS）
 
-- [ ] **步骤 5：提交**（正式实现阶段执行；**冷启动默认不 commit**，见文末门禁）
+- [x] **步骤 5：提交**（正式实现阶段执行；**冷启动默认不 commit**，见文末门禁）
 
 ```bash
 git add src/safecode_harness/governance/ tests/test_fence.py
@@ -378,7 +403,7 @@ git commit -m "feat: add WorkspaceFence path confinement"
 - 消费：`Action`、`Verdict`
 - 产出：`Guardrail(rules: GuardRules).classify(action: Action) -> Verdict`
 
-- [ ] **步骤 1：编写失败测试**
+- [x] **步骤 1：编写失败测试**
 
 ```python
 # tests/test_guardrail.py
@@ -407,12 +432,12 @@ def test_allow_read():
     assert g.classify(a).kind == VerdictKind.ALLOW
 ```
 
-- [ ] **步骤 2：运行测试，确认失败**
+- [x] **步骤 2：运行测试，确认失败**
 
 运行：`pytest tests/test_guardrail.py -v`  
 期望：FAIL
 
-- [ ] **步骤 3：编写最少实现**
+- [x] **步骤 3：编写最少实现**
 
 ```python
 # src/safecode_harness/governance/guardrail.py
@@ -448,12 +473,12 @@ class Guardrail:
         return Verdict(VerdictKind.ALLOW, "default allow", "default_allow")
 ```
 
-- [ ] **步骤 4：运行测试，确认通过**
+- [x] **步骤 4：运行测试，确认通过**
 
 运行：`pytest tests/test_guardrail.py -v`  
 期望：PASS
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
 ```bash
 git add src/safecode_harness/governance/guardrail.py tests/test_guardrail.py
@@ -474,7 +499,7 @@ git commit -m "feat: add deterministic Guardrail classifier"
 - **按 PLAN 使用 `action_id: str`**（不以整份 `Action` 入参）；与 `HITLDecision.action_id` 一致。SPEC §9.3 伪代码已同步为 `request(action_id)`。
 - **本 Task 不发射 `hitl_wait` 事件**；事件总线在 Task 9 的 `events.py` / `AgentLoop` 中，于调用 `hitl.request` 前后发射。Task 5 只保证状态机本身可单测。
 
-- [ ] **步骤 1：编写失败测试**
+- [x] **步骤 1：编写失败测试**
 
 ```python
 # tests/test_hitl.py
@@ -510,12 +535,12 @@ def test_reject_path():
     asyncio.run(run())
 ```
 
-- [ ] **步骤 2：运行测试，确认失败**
+- [x] **步骤 2：运行测试，确认失败**
 
 运行：`pytest tests/test_hitl.py -v`  
 期望：FAIL
 
-- [ ] **步骤 3：编写最少实现**
+- [x] **步骤 3：编写最少实现**
 
 ```python
 # src/safecode_harness/governance/hitl.py
@@ -554,12 +579,12 @@ class HITLStateMachine:
         self._events.setdefault(action_id, asyncio.Event()).set()
 ```
 
-- [ ] **步骤 4：运行测试，确认通过**
+- [x] **步骤 4：运行测试，确认通过**
 
 运行：`pytest tests/test_hitl.py -v`  
 期望：PASS
 
-- [ ] **步骤 5：提交**（正式实现阶段执行；**冷启动默认不 commit**）
+- [x] **步骤 5：提交**（正式实现阶段执行；**冷启动默认不 commit**）
 
 ```bash
 git add src/safecode_harness/governance/hitl.py tests/test_hitl.py
@@ -576,7 +601,7 @@ git commit -m "feat: add HITL state machine"
 **接口：**
 - 产出：`FinalText`、`ToolCall`、`LLMPort.complete(...)`、`MockLLM(script: list[LLMResult])`
 
-- [ ] **步骤 1：编写失败测试**
+- [x] **步骤 1：编写失败测试**
 
 ```python
 # tests/test_mock_llm.py
@@ -596,12 +621,12 @@ def test_mock_returns_scripted_actions():
     assert isinstance(r2, FinalText) and r2.content == "done"
 ```
 
-- [ ] **步骤 2：运行测试，确认失败**
+- [x] **步骤 2：运行测试，确认失败**
 
 运行：`pytest tests/test_mock_llm.py -v`  
 期望：FAIL
 
-- [ ] **步骤 3：编写最少实现**
+- [x] **步骤 3：编写最少实现**
 
 ```python
 # src/safecode_harness/llm/port.py
@@ -654,12 +679,12 @@ class MockLLM:
         return item
 ```
 
-- [ ] **步骤 4：运行测试，确认通过**
+- [x] **步骤 4：运行测试，确认通过**
 
 运行：`pytest tests/test_mock_llm.py -v`  
 期望：PASS
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
 ```bash
 git add src/safecode_harness/llm/ tests/test_mock_llm.py
@@ -676,7 +701,7 @@ git commit -m "feat: add LLMPort and MockLLM"
 **接口：**
 - 产出：调用方已授权后的 `ToolRouter.execute(action) -> str`；fs/shell 由 router 调用
 
-- [ ] **步骤 1：编写失败测试**
+- [x] **步骤 1：编写失败测试**
 
 ```python
 # tests/test_tools.py
@@ -696,21 +721,21 @@ def test_shell_echo(tmp_path: Path):
     assert "42" in out
 ```
 
-- [ ] **步骤 2：运行测试，确认失败**
+- [x] **步骤 2：运行测试，确认失败**
 
 运行：`pytest tests/test_tools.py -v`  
 期望：FAIL
 
-- [ ] **步骤 3：编写最少实现**
+- [x] **步骤 3：编写最少实现**
 
 实现 workspace 内的 `read_file` / `write_file` / `list_dir`；`run_shell` 使用 `subprocess.run(..., cwd=root, shell=True, capture_output=True, text=True)`，返回格式化的 stdout/stderr/exit_code。未知工具返回错误字符串。
 
-- [ ] **步骤 4：运行测试，确认通过**
+- [x] **步骤 4：运行测试，确认通过**
 
 运行：`pytest tests/test_tools.py -v`  
 期望：PASS
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
 ```bash
 git add src/safecode_harness/tools/ tests/test_tools.py
@@ -727,7 +752,7 @@ git commit -m "feat: add filesystem and shell tools"
 **接口：**
 - 产出：`summarize(stdout, stderr, exit_code) -> dict`，含 `passed`、`exit_code`、`excerpt`
 
-- [ ] **步骤 1：编写失败测试**
+- [x] **步骤 1：编写失败测试**
 
 ```python
 # tests/test_feedback.py
@@ -744,12 +769,12 @@ def test_passed_test_summary():
     assert s["passed"] is True
 ```
 
-- [ ] **步骤 2：运行测试，确认失败**
+- [x] **步骤 2：运行测试，确认失败**
 
 运行：`pytest tests/test_feedback.py -v`  
 期望：FAIL
 
-- [ ] **步骤 3：编写最少实现**
+- [x] **步骤 3：编写最少实现**
 
 ```python
 # src/safecode_harness/feedback/test_feedback.py
@@ -764,12 +789,12 @@ def summarize(stdout: str, stderr: str, exit_code: int, limit: int = 4096) -> di
 
 在 ToolRouter 中接入 `run_tests`：运行可配置命令（默认 `pytest -q`），将 summarize 的 JSON 追加到结果字符串。
 
-- [ ] **步骤 4：运行测试，确认通过**
+- [x] **步骤 4：运行测试，确认通过**
 
 运行：`pytest tests/test_feedback.py -v`  
 期望：PASS
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
 ```bash
 git add src/safecode_harness/feedback/ src/safecode_harness/tools/tests_runner.py tests/test_feedback.py
@@ -787,7 +812,7 @@ git commit -m "feat: add TestFeedback summarizer"
 - 消费：LLMPort、ToolRouter、WorkspaceFence、Guardrail、HITLStateMachine、事件发射器
 - 产出：`AgentLoop.run(task: str) -> str`（async）
 
-- [ ] **步骤 1：编写失败测试**
+- [x] **步骤 1：编写失败测试**
 
 ```python
 # tests/test_loop_governance.py
@@ -830,21 +855,21 @@ def test_deny_does_not_execute(tmp_path: Path):
     asyncio.run(run())
 ```
 
-- [ ] **步骤 2：运行测试，确认失败**
+- [x] **步骤 2：运行测试，确认失败**
 
 运行：`pytest tests/test_loop_governance.py -v`  
 期望：FAIL
 
-- [ ] **步骤 3：编写最少实现**
+- [x] **步骤 3：编写最少实现**
 
 `AgentLoop.run`：每步调用 llm；若为 ToolCall：先 `fence.check`，deny 则把错误写入上下文并继续；再 `guardrail.classify`，deny 同上；ask 则 `await hitl.request`，仅 `APPROVED` 才 `tools.execute`；追加工具结果；若为 FinalText 则返回内容。
 
-- [ ] **步骤 4：运行测试，确认通过**
+- [x] **步骤 4：运行测试，确认通过**
 
 运行：`pytest tests/test_loop_governance.py -v`  
 期望：PASS
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
 ```bash
 git add src/safecode_harness/loop.py src/safecode_harness/events.py tests/test_loop_governance.py
@@ -861,7 +886,7 @@ git commit -m "feat: add AgentLoop with fence/guard/hitl pipeline"
 **接口：**
 - 消费：AgentLoop + MockLLM + 治理栈
 
-- [ ] **步骤 1：编写失败测试**
+- [x] **步骤 1：编写失败测试**
 
 三个测试：
 
@@ -869,21 +894,21 @@ git commit -m "feat: add AgentLoop with fence/guard/hitl pipeline"
 2. `test_demo_feedback_changes_next_action` — MockLLM：先写坏文件 → run_tests 失败 → 下一步为修复性 write_file；断言 transcript 中已有 feedback 后再发生第二次写入。  
 3. `test_demo_hitl_approve_then_execute` — ask 级命令；resolve APPROVED 后执行一次。另测 rejected/timeout 不执行。
 
-- [ ] **步骤 2：运行测试，确认失败**
+- [x] **步骤 2：运行测试，确认失败**
 
 运行：`pytest tests/test_mechanism_demo.py -v`  
 期望：FAIL，或需先暴露 `loop.messages` 等便于断言
 
-- [ ] **步骤 3：最少胶水使演示通过**
+- [x] **步骤 3：最少胶水使演示通过**
 
 暴露 `loop.messages` 与 `loop.events`；测试中用后台任务自动 resolve HITL。
 
-- [ ] **步骤 4：运行测试，确认通过**
+- [x] **步骤 4：运行测试，确认通过**
 
 运行：`make demo-mechanisms`  
 期望：全部 PASS，无网络
 
-- [ ] **步骤 5：提交**
+- [x] **步骤 5：提交**
 
 ```bash
 git add tests/test_mechanism_demo.py src/safecode_harness/loop.py
@@ -900,11 +925,11 @@ git commit -m "test: add SPEC mechanism demos under MockLLM"
 **接口：**
 - 产出：`FileMemory.add(record)`、`recent(n)`、`search(tag) -> list[MemoryRecord]`
 
-- [ ] **步骤 1：编写失败测试** — 添加两条记录，`recent(1)` 返回最新；按 tag 过滤可用。  
-- [ ] **步骤 2：运行，期望 FAIL**  
-- [ ] **步骤 3：实现 `.safecode/memory.jsonl` 的追加/读取**  
-- [ ] **步骤 4：PASS**  
-- [ ] **步骤 5：提交** `feat: add FileMemory jsonl store`
+- [x] **步骤 1：编写失败测试** — 添加两条记录，`recent(1)` 返回最新；按 tag 过滤可用。  
+- [x] **步骤 2：运行，期望 FAIL**  
+- [x] **步骤 3：实现 `.safecode/memory.jsonl` 的追加/读取**  
+- [x] **步骤 4：PASS**  
+- [x] **步骤 5：提交** `feat: add FileMemory jsonl store`
 
 ---
 
@@ -916,7 +941,7 @@ git commit -m "test: add SPEC mechanism demos under MockLLM"
 **接口：**
 - 产出：`set_key`、`get_key`、`status`、`clear`；service 为 `safecode-harness`
 
-- [ ] **步骤 1：编写失败测试**（用内存 Keyring 后端替换）：
+- [x] **步骤 1：编写失败测试**（用内存 Keyring 后端替换）：
 
 ```python
 import keyring
@@ -941,7 +966,7 @@ def test_status_hides_secret():
     assert c.status() == {"configured": False}
 ```
 
-- [ ] **步骤 2–5：** 实现、通过、提交 `feat: add keyring credential store`
+- [x] **步骤 2–5：** 实现、通过、提交 `feat: add keyring credential store`
 
 ---
 
@@ -953,11 +978,11 @@ def test_status_hides_secret():
 **接口：**
 - 产出：`load_config(path) -> AppConfig`，含 mode、workspace、llm、hitl.timeout_sec、护栏规则、test_command
 
-- [ ] **步骤 1：编写失败测试** — 加载含 `mode: demo` 与 deny 规则的 YAML fixture。  
-- [ ] **步骤 2：FAIL**  
-- [ ] **步骤 3：实现加载器；环境变量 `MODE` 覆盖 yaml**  
-- [ ] **步骤 4：PASS**  
-- [ ] **步骤 5：提交** `feat: add YAML declarative config`
+- [x] **步骤 1：编写失败测试** — 加载含 `mode: demo` 与 deny 规则的 YAML fixture。  
+- [x] **步骤 2：FAIL**  
+- [x] **步骤 3：实现加载器；环境变量 `MODE` 覆盖 yaml**  
+- [x] **步骤 4：PASS**  
+- [x] **步骤 5：提交** `feat: add YAML declarative config`
 
 ---
 
@@ -969,11 +994,11 @@ def test_status_hides_secret():
 **接口：**
 - 产出：`OpenAICompatLLM(base_url, api_key, model).complete(...)`，解析 chat completions 中的 tool_calls
 
-- [ ] **步骤 1：编写失败测试** — 用 `httpx.MockTransport` 返回 tool_call 载荷，断言解析为 `ToolCall`。  
-- [ ] **步骤 2：FAIL**  
-- [ ] **步骤 3：实现 httpx 客户端；永不把 Authorization 写入日志**  
-- [ ] **步骤 4：离线 PASS**  
-- [ ] **步骤 5：提交** `feat: add OpenAI-compatible LLM client`
+- [x] **步骤 1：编写失败测试** — 用 `httpx.MockTransport` 返回 tool_call 载荷，断言解析为 `ToolCall`。  
+- [x] **步骤 2：FAIL**  
+- [x] **步骤 3：实现 httpx 客户端；永不把 Authorization 写入日志**  
+- [x] **步骤 4：离线 PASS**  
+- [x] **步骤 5：提交** `feat: add OpenAI-compatible LLM client`
 
 ---
 
@@ -985,11 +1010,11 @@ def test_status_hides_secret():
 **接口：**
 - 产出：SPEC §3.11 所列路由；`create_app(config) -> FastAPI`
 
-- [ ] **步骤 1：编写失败测试** — 用 `TestClient`：凭据 status；用 MockLLM 创建会话；HITL 批准接口。  
-- [ ] **步骤 2：FAIL**  
-- [ ] **步骤 3：实现端点 + 内存会话表 + SSE 或轮询事件**  
-- [ ] **步骤 4：PASS**  
-- [ ] **步骤 5：提交** `feat: add FastAPI control plane`
+- [x] **步骤 1：编写失败测试** — 用 `TestClient`：凭据 status；用 MockLLM 创建会话；HITL 批准接口。  
+- [x] **步骤 2：FAIL**  
+- [x] **步骤 3：实现端点 + 内存会话表 + SSE 或轮询事件**  
+- [x] **步骤 4：PASS**  
+- [x] **步骤 5：提交** `feat: add FastAPI control plane`
 
 ---
 
@@ -1001,8 +1026,8 @@ def test_status_hides_secret():
 **接口：**
 - 产出：`safecode cred status|set|clear`、`safecode serve`、`safecode run`
 
-- [ ] **步骤 1：编写失败测试** — 调用 `main(["cred", "status"])`（内存 keyring）→ 退出码 0，输出未配置。  
-- [ ] **步骤 2–5：** 用 argparse 实现；提交 `feat: add CLI entrypoints`
+- [x] **步骤 1：编写失败测试** — 调用 `main(["cred", "status"])`（内存 keyring）→ 退出码 0，输出未配置。  
+- [x] **步骤 2–5：** 用 argparse 实现；提交 `feat: add CLI entrypoints`
 
 ---
 
@@ -1014,8 +1039,8 @@ def test_status_hides_secret():
 **接口：**
 - 产出：任务表单、事件时间线、HITL 按钮、凭据表单（密码框）
 
-- [ ] **步骤 1：编写失败测试** `test_index_served`：GET `/` 返回 200 且包含 `SafeCode`。  
-- [ ] **步骤 2–5：** 最小 HTML/JS 调 API；提交 `feat: add demo WebUI`
+- [x] **步骤 1：编写失败测试** `test_index_served`：GET `/` 返回 200 且包含 `SafeCode`。  
+- [x] **步骤 2–5：** 最小 HTML/JS 调 API；提交 `feat: add demo WebUI`
 
 ---
 
@@ -1024,8 +1049,8 @@ def test_status_hides_secret():
 **文件：**
 - 创建：`examples/sandbox_repo/README.md`、`examples/sandbox_repo/hello.py`、`examples/sandbox_repo/tests/test_hello.py`
 
-- [ ] **步骤 1：编写失败测试** — demo 配置的 workspace 指向 sandbox，且 sandbox 内 pytest 可独立通过。  
-- [ ] **步骤 2–5：** 添加简单示例项目；提交 `chore: add demo sandbox workspace`
+- [x] **步骤 1：编写失败测试** — demo 配置的 workspace 指向 sandbox，且 sandbox 内 pytest 可独立通过。  
+- [x] **步骤 2–5：** 添加简单示例项目；提交 `chore: add demo sandbox workspace`
 
 ---
 
@@ -1034,7 +1059,7 @@ def test_status_hides_secret():
 **文件：**
 - 创建：`Dockerfile`、`.gitlab-ci.yml`、`.dockerignore`
 
-- [ ] **步骤 1：编写失败检查** — 增加冒烟测试 `tests/test_ci_contract.py`，断言 `.gitlab-ci.yml` 含 `unit-test:`：
+- [x] **步骤 1：编写失败检查** — 增加冒烟测试 `tests/test_ci_contract.py`，断言 `.gitlab-ci.yml` 含 `unit-test:`：
 
 ```python
 from pathlib import Path
@@ -1044,8 +1069,8 @@ def test_gitlab_has_unit_test_job():
     assert "unit-test:" in text
 ```
 
-- [ ] **步骤 2：FAIL**（文件尚不存在）  
-- [ ] **步骤 3：添加 Dockerfile（python slim，默认 MODE=demo，暴露 8000）与 CI：**
+- [x] **步骤 2：FAIL**（文件尚不存在）  
+- [x] **步骤 3：添加 Dockerfile（python slim，默认 MODE=demo，暴露 8000）与 CI：**
 
 ```yaml
 # .gitlab-ci.yml
@@ -1068,8 +1093,8 @@ build-image:
     - if: $CI_COMMIT_BRANCH
 ```
 
-- [ ] **步骤 4：合约测试 PASS；本地 `docker build` 成功**  
-- [ ] **步骤 5：提交** `chore: add Docker and GitLab CI unit-test job`
+- [x] **步骤 4：合约测试 PASS；本地 `docker build` 成功**  
+- [x] **步骤 5：提交** `chore: add Docker and GitLab CI unit-test job`
 
 ---
 
@@ -1079,10 +1104,10 @@ build-image:
 - 修改：`README.md`
 - 创建：`AGENT_LOG.md`
 
-- [ ] **步骤 1：扩展 README**，必须含：简介 / 安装 / 运行 / 分发 / 目录结构 / 安全边界。  
-- [ ] **步骤 2：添加 AGENT_LOG.md** 模板（含时间戳列）。  
-- [ ] **步骤 3：对照 SPEC §7–§10 人工检查**  
-- [ ] **步骤 4：提交** `docs: complete README and AGENT_LOG template`
+- [x] **步骤 1：扩展 README**，必须含：简介 / 安装 / 运行 / 分发 / 目录结构 / 安全边界。  
+- [x] **步骤 2：添加 AGENT_LOG.md** 模板（含时间戳列）。  
+- [x] **步骤 3：对照 SPEC §7–§10 人工检查**  
+- [x] **步骤 4：提交** `docs: complete README and AGENT_LOG template`
 
 ---
 

@@ -28,3 +28,17 @@ def test_index_served(tmp_path):
     r = client.get("/")
     assert r.status_code == 200
     assert "SafeCode" in r.text
+    assert 'id="hitl-overlay"' in r.text
+    assert "Accept" in r.text
+    assert "Deny" in r.text
+    js = client.get("/static/app.js")
+    assert js.status_code == 200
+    assert "findPendingHitl" in js.text
+    assert "codeBlock" in js.text
+    assert "renderArgs" in js.text
+    assert "applyEvents" in js.text
+    assert "drainRevealQueue" in js.text
+    assert "appendStepCard" in js.text
+    css = client.get("/static/styles.css")
+    assert css.status_code == 200
+    assert "code-fold" in css.text

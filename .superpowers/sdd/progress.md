@@ -1,4 +1,4 @@
-﻿# Subagent-Driven Development — Progress Ledger
+# Subagent-Driven Development — Progress Ledger
 
 Branch: `main`  
 Plan: `PLAN.md`  
@@ -13,23 +13,24 @@ Started: 2026-08-05
 - Task 8: `fa51f71` TestFeedback
 - Task 9: `903c834` AgentLoop
 - Task 10: `16b06c4` Mechanism demos
-- Task 11: `1dd1c39` FileMemory
+- Task 11: `1dd1c39` FileMemory (+ 2026-08-06 loop injection)
 - Task 12: `f2154c3` KeyringCredentials
 - Task 13: `f641416` DeclarativeConfig
 - Task 14: `2453834` OpenAICompatLLM
-- Task 15: FastAPI control plane
-- Task 16: CLI entrypoints
-- Task 17: demo WebUI
-- Task 18: sandbox workspace
-- Task 19: Docker + GitLab CI
-- Task 20: README + AGENT_LOG
+- Task 15: FastAPI control plane `f0f222e`
+- Task 16: CLI entrypoints `a0140d7`
+- Task 17: demo WebUI `55008f3` (+ later HITL/trace UX)
+- Task 18: sandbox workspace `769a3cf`
+- Task 19: Docker + GitLab CI `20eecd5`
+- Task 20: README + AGENT_LOG `2ed1d34`
 
-## Next
+## Still open (course delivery)
 
-- Optional: final whole-branch review, Render deploy, PLAN.md checkboxes, cold-start evidence polish
+- Push to NJU Git + CI `unit-test` pass evidence
+- Public WebUI URL (Render / equivalent)
+- Student rewrite of `REFLECTION.md` (draft present)
 
-## Minor findings (for final review)
+## Minor findings
 
-- FastAPI TestClient emits StarletteDeprecationWarning (dependency)
-- Demo API sessions use MockLLM scripts (real OpenAICompatLLM wired for local when configured later)
-- `SAFECODE_API_KEY` env documented for containers; keyring remains primary for host
+- FastAPI TestClient StarletteDeprecationWarning
+- No git worktree/PR workflow on this branch (documented in AGENT_LOG / REFLECTION)

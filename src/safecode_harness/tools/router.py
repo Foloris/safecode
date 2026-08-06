@@ -13,16 +13,20 @@ class ToolRouter:
     def execute(self, action: Action) -> str:
         tool = action.tool
         args = action.args
-
-        if tool == "read_file":
-            return fs.read_file(self.root, args["path"])
-        if tool == "write_file":
-            return fs.write_file(self.root, args["path"], args["content"])
-        if tool == "list_dir":
-            return fs.list_dir(self.root, args.get("path", "."))
-        if tool == "run_shell":
-            return shell.run_shell(self.root, args["command"])
-        if tool == "run_tests":
-            return tests_runner.run_tests(self.root, args.get("command", "pytest -q"))
+        try:
+            if tool == "read_file":
+                return fs.read_file(self.root, args["path"])
+            if tool == "write_file":
+                return fs.write_file(self.root, args["path"], args["content"])
+            if tool == "list_dir":
+                return fs.list_dir(self.root, args.get("path", "."))
+            if tool == "run_shell":
+                return shell.run_shell(self.root, args["command"])
+            if tool == "run_tests":
+                return tests_runner.run_tests(
+                    self.root, args.get("command", "pytest -q")
+                )
+        except OSError as exc:
+            return f"error: {exc}"
 
         return f"unknown tool: {tool}"

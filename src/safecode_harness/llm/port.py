@@ -23,6 +23,8 @@ LLMResult = FinalText | ToolCall
 class Message:
     role: str
     content: str
+    tool_call_id: str | None = None
+    tool_calls: list[dict[str, Any]] | None = None
 
 
 @dataclass
