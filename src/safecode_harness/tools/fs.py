@@ -2,36 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-
-def resolve_in_workspace(root: Path, raw: str) -> Path:
-    """Resolve a tool path against workspace root.
-
-    Strips a redundant leading prefix that repeats the workspace path
-    (common LLM mistake: path='examples/sandbox_repo' when cwd is already that).
-    """
-    root = root.resolve()
-    text = (raw or ".").strip() or "."
-    p = Path(text)
-    if p.is_absolute():
-        return p
-
-    parts = list(p.parts)
-    while parts and parts[0] in {".", ""}:
-        parts = parts[1:]
-
-    root_parts = root.parts
-    for i in range(len(root_parts)):
-        suffix = root_parts[i:]
-        n = len(suffix)
-        if n and len(parts) >= n and tuple(parts[:n]) == suffix:
-            parts = parts[n:]
-            break
-    else:
-        if parts and parts[0] == root.name:
-            parts = parts[1:]
-
-    rel = Path(*parts) if parts else Path(".")
-    return root / rel
+from safecode_harness.tools.paths import resolve_in_workspace
 
 
 def read_file(root: Path, path: str) -> str:

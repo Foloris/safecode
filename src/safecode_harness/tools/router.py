@@ -26,7 +26,6 @@ class ToolRouter:
                 return tests_runner.run_tests(
                     self.root, args.get("command", "pytest -q")
                 )
+            return f"unknown tool: {tool}"
         except OSError as exc:
             return f"error: {exc}"
-
-        return f"unknown tool: {tool}"

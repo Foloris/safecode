@@ -15,7 +15,7 @@ from safecode_harness.tools.router import ToolRouter
 _DEFAULT_TOOLS: list[ToolSpec] = [
     ToolSpec(
         "read_file",
-        "Read a text file. path is relative to the workspace root (use 'README.md', not a repo-prefixed path).",
+        "Read a text file. path is relative to the workspace root (not the host repo).",
         {
             "type": "object",
             "properties": {"path": {"type": "string"}},
@@ -36,7 +36,7 @@ _DEFAULT_TOOLS: list[ToolSpec] = [
     ),
     ToolSpec(
         "list_dir",
-        "List files in a directory. path is relative to the workspace root; use '.' for the root.",
+        "List files in a directory. Use path '.' for the workspace root.",
         {
             "type": "object",
             "properties": {"path": {"type": "string"}},
@@ -44,7 +44,7 @@ _DEFAULT_TOOLS: list[ToolSpec] = [
     ),
     ToolSpec(
         "run_shell",
-        "Run a shell command with cwd already set to the workspace root.",
+        "Run a shell command with cwd set to the workspace root.",
         {
             "type": "object",
             "properties": {"command": {"type": "string"}},
@@ -65,11 +65,12 @@ _DEFAULT_TOOLS: list[ToolSpec] = [
 def _system_prompt(workspace: Path, memory_notes: str = "") -> str:
     root = workspace.resolve()
     text = (
-        "You are SafeCode, a coding agent confined to one workspace.\n"
-        f"Workspace root (already chrooted): {root}\n"
-        "All tool paths are relative to this root. Use path='.' to list the root. "
-        "Do NOT prefix paths with examples/sandbox_repo or the workspace folder name — "
-        "you are already inside it.\n"
+        "You are SafeCode, a coding agent confined to one workspace. "
+        f"Workspace root: {root}. "
+        "All file tool paths are relative to this workspace root. "
+        "Use path '.' to list the workspace. "
+        "Do not prefix paths with the workspace folder name "
+        "(for example do not pass examples/sandbox_repo when that is already the root). "
         "Use tools to inspect and edit files, run commands, and run tests. "
         "Prefer small steps. When finished, reply with a short final answer and no tool call."
     )
