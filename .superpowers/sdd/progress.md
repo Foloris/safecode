@@ -28,7 +28,12 @@ Started: 2026-08-05
 
 - Push to NJU Git + CI `unit-test` pass evidence
 - Public WebUI URL (Render / equivalent)
-- Student rewrite of `REFLECTION.md` (draft present)
+- Student rewrite of `REFLECTION.md` (AI draft at `REFLECTION.md` — must rewrite in own words)
+
+## Latest local commits
+
+- `d7174ea` polish: HITL / live trace / UTF-8 / path / PLAN / REFLECTION draft
+- `11ffb3f` fix: FileMemory injection + `tools.paths`
 
 ## Minor findings
 
