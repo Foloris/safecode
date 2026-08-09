@@ -82,3 +82,9 @@ Dockerfile / .gitlab-ci.yml
 - 真实 LLM 默认对接 `https://njusehub.info/v1`（OpenAI 兼容）；网关不可用不影响 Mock 单测。
 - HITL 不做会话级「记住已批准」。
 - 线上部署目标为 Render（见 SPEC）；需自行配置公网服务。
+
+## CI
+
+- Pipelines：https://git.nju.edu.cn/Liushiwen/ai4se/-/pipelines
+- 课程要求：每次 push 自动运行 **`unit-test`**（`pytest -q`）
+- `build-image` 为可选手动 job；学校 Runner 常无 Docker-in-Docker，本地可用 `docker build` 验证镜像
