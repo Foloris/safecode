@@ -107,6 +107,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
                 base_url=(body.base_url or cfg.llm.base_url).rstrip("/"),
                 api_key=api_key,
                 model=(body.model or cfg.llm.model).strip() or cfg.llm.model,
+                timeout_sec=cfg.llm.timeout_sec,
             )
             llm_mode = "real"
             used_model = (body.model or cfg.llm.model).strip() or cfg.llm.model

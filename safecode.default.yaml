@@ -4,6 +4,7 @@ llm:
   provider: mock
   base_url: https://njusehub.info/v1
   model: deepseek-v4-flash
+  timeout_sec: 120
 hitl:
   timeout_sec: 300
 guardrails:

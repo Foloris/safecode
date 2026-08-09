@@ -17,11 +17,15 @@ class OpenAICompatLLM:
         api_key: str,
         model: str,
         client: httpx.Client | None = None,
+        timeout_sec: float = 120.0,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
-        self._client = client or httpx.Client(timeout=60.0)
+        self._owns_client = client is None
+        self._client = client or httpx.Client(
+            timeout=httpx.Timeout(timeout_sec, connect=15.0)
+        )
 
     def complete(self, messages: list[Message], tools: list[ToolSpec]) -> FinalText | ToolCall:
         api_messages: list[dict[str, Any]] = []
@@ -56,12 +60,25 @@ class OpenAICompatLLM:
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
         }
-        resp = self._client.post(
-            f"{self.base_url}/chat/completions",
-            headers=headers,
-            json=payload,
-        )
-        resp.raise_for_status()
+        url = f"{self.base_url}/chat/completions"
+        try:
+            resp = self._client.post(url, headers=headers, json=payload)
+            resp.raise_for_status()
+        except httpx.TimeoutException as exc:
+            raise RuntimeError(
+                f"LLM 请求超时（{self.base_url}，model={self.model}）。"
+                "上游网关过慢或不可达；可稍后重试，或先用 Mock 模式验证 harness。"
+            ) from exc
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code if exc.response is not None else "?"
+            raise RuntimeError(
+                f"LLM HTTP {status}（{self.base_url}，model={self.model}）：{exc}"
+            ) from exc
+        except httpx.HTTPError as exc:
+            raise RuntimeError(
+                f"LLM 网络错误（{self.base_url}，model={self.model}）：{exc}"
+            ) from exc
+
         data = resp.json()
         choice = data["choices"][0]["message"]
         tool_calls = choice.get("tool_calls") or []

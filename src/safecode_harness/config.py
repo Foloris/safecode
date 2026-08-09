@@ -13,6 +13,7 @@ class LLMConfig:
     provider: str = "mock"
     base_url: str = "https://njusehub.info/v1"
     model: str = "deepseek-v4-flash"
+    timeout_sec: float = 120.0
 
 
 @dataclass
@@ -58,6 +59,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
             provider=str(llm_raw.get("provider", "mock")),
             base_url=str(llm_raw.get("base_url", "https://njusehub.info/v1")),
             model=str(llm_raw.get("model", "deepseek-v4-flash")),
+            timeout_sec=float(llm_raw.get("timeout_sec", 120.0)),
         ),
         hitl=HITLConfig(timeout_sec=float(hitl_raw.get("timeout_sec", 300.0))),
         guardrails=GuardConfig(
