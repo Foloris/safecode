@@ -4,7 +4,7 @@ WORKDIR /app
 ENV MODE=demo
 ENV PYTHONUNBUFFERED=1
 
-COPY pyproject.toml README.md Makefile safecode.default.yaml ./
+COPY pyproject.toml README.md Makefile safecode.default.yaml .gitlab-ci.yml ./
 COPY src ./src
 COPY web ./web
 COPY examples ./examples
