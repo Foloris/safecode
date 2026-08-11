@@ -454,7 +454,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     ) -> dict[str, bool]:
         _ = user
         try:
-            return creds.status()
+            return {"configured": bool(creds.get_key())}
         except Exception:
             return {"configured": False}
 
@@ -960,6 +960,9 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
 
         @app.get("/")
         def index() -> FileResponse:
-            return FileResponse(WEB_DIR / "index.html")
+            return FileResponse(
+                WEB_DIR / "index.html",
+                headers={"Cache-Control": "no-store, max-age=0"},
+            )
 
     return app
