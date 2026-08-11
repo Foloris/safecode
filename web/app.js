@@ -197,12 +197,17 @@ async function refreshCredStatus() {
 }
 
 async function loadLlmDefaults() {
-  const r = await fetch("/api/llm/defaults");
-  const data = await r.json();
-  const modelEl = document.getElementById("llm-model");
-  const baseEl = document.getElementById("llm-base-url");
-  if (!modelEl.value) modelEl.value = data.model || "";
-  if (!baseEl.value) baseEl.value = data.base_url || "";
+  try {
+    const r = await apiFetch("/api/llm/defaults");
+    if (!r.ok) return;
+    const data = await r.json();
+    const modelEl = document.getElementById("llm-model");
+    const baseEl = document.getElementById("llm-base-url");
+    if (!modelEl.value) modelEl.value = data.model || "";
+    if (!baseEl.value) baseEl.value = data.base_url || "";
+  } catch (err) {
+    console.error("loadLlmDefaults failed:", err);
+  }
 }
 
 function eventTone(type, payload) {

@@ -226,8 +226,9 @@ def _resolve_data_dir(cfg: AppConfig) -> Path:
 
 def create_app(config: AppConfig | None = None) -> FastAPI:
     cfg = config or load_config()
-    creds = KeyringCredentials()
-    store = PersistStore(_resolve_data_dir(cfg))
+    data_dir = _resolve_data_dir(cfg)
+    creds = KeyringCredentials(data_dir)
+    store = PersistStore(data_dir)
     # Built-in demo account for local / course use.
     store.ensure_user("demo", "demo1234")
     sessions: dict[str, SessionRuntime] = {}

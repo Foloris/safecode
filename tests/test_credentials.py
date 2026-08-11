@@ -38,3 +38,23 @@ def test_get_key_roundtrip():
     assert c.get_key() is None
     c.set_key("abc")
     assert c.get_key() == "abc"
+
+
+def test_env_and_file_fallback(tmp_path, monkeypatch):
+    keyring.set_keyring(MemoryKeyring())
+    from safecode_harness.credentials.keyring_store import KeyringCredentials
+
+    monkeypatch.delenv("SAFECODE_API_KEY", raising=False)
+    c = KeyringCredentials(tmp_path)
+    assert c.status() == {"configured": False}
+
+    monkeypatch.setenv("SAFECODE_API_KEY", "from-env")
+    assert c.get_key() == "from-env"
+    assert c.status() == {"configured": True}
+
+    monkeypatch.delenv("SAFECODE_API_KEY", raising=False)
+    c.set_key("from-file")
+    assert (tmp_path / "api_key").read_text(encoding="utf-8") == "from-file"
+    assert c.get_key() == "from-file"
+    c.clear()
+    assert c.get_key() is None

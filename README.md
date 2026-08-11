@@ -78,6 +78,7 @@ Dockerfile / .gitlab-ci.yml
 ## 安全边界说明
 
 - API Key 存 OS 钥匙串（service=`safecode-harness`）；状态接口只返回 `configured: bool`。
+- 云端 / Docker 无钥匙串时，可读环境变量 `SAFECODE_API_KEY`，或写入数据目录下的本地文件回退。
 - 禁止把 key 写入 Git、镜像层或日志。
 - 工具调用前经 WorkspaceFence → Guardrail →（必要时）HITL；`deny` / 未批准绝不执行。
 - 演示模式默认 MockLLM，沙箱仅限 `examples/sandbox_repo`。
