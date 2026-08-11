@@ -1,7 +1,17 @@
 from pathlib import Path
+import sys
 
 from safecode_harness.models import Action
 from safecode_harness.tools.router import ToolRouter
+from safecode_harness.tools.shell import normalize_shell_command
+
+
+def test_normalize_shell_command_rewrites_dot_slash_on_windows():
+    cmd = "gcc -o alu alu.c && ./alu"
+    if sys.platform == "win32":
+        assert normalize_shell_command(cmd) == "gcc -o alu alu.c && alu.exe"
+    else:
+        assert normalize_shell_command(cmd) == cmd
 
 
 def test_write_and_read(tmp_path: Path):
@@ -43,3 +53,18 @@ def test_list_dir_missing_path_returns_message(tmp_path: Path):
     out = r.execute(Action("6", "list_dir", {"path": "no_such_dir"}))
     assert out.startswith("error:")
     assert "not found" in out
+
+
+def test_write_file_missing_path_returns_error(tmp_path: Path):
+    r = ToolRouter(tmp_path)
+    out = r.execute(Action("7", "write_file", {"content": "only content"}))
+    assert out.startswith("error:")
+    assert "path" in out
+    assert "missing" in out.lower()
+
+
+def test_write_file_missing_content_returns_error(tmp_path: Path):
+    r = ToolRouter(tmp_path)
+    out = r.execute(Action("8", "write_file", {"path": "a.txt"}))
+    assert out.startswith("error:")
+    assert "content" in out

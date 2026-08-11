@@ -6,11 +6,39 @@
   <title>SafeCode Harness</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&family=Newsreader:opsz,wght@6..72,500;6..72,600&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
-<body>
-  <div class="app">
+<body class="auth-pending">
+  <div id="auth-gate" class="auth-gate">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-mark">S</span>
+        <div>
+          <strong>SafeCode</strong>
+          <p>登录后才能读取凭据与历史任务</p>
+        </div>
+      </div>
+      <div class="auth-tabs" role="tablist">
+        <button type="button" class="auth-tab is-active" data-auth-mode="login">登录</button>
+        <button type="button" class="auth-tab" data-auth-mode="register">注册</button>
+      </div>
+      <form id="auth-form" class="auth-form">
+        <label>
+          用户名
+          <input id="auth-username" name="username" autocomplete="username" required minlength="3" maxlength="32" />
+        </label>
+        <label>
+          密码
+          <input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="4" />
+        </label>
+        <p id="auth-error" class="auth-error" role="alert"></p>
+        <button type="submit" id="auth-submit">登录</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="app is-locked" id="app-shell" hidden>
     <aside class="sidebar">
       <div class="sidebar-top">
         <div class="brand">
@@ -22,11 +50,15 @@
         </div>
         <button id="new-task-btn" class="new-task-btn" type="button">＋ 新建任务</button>
       </div>
-      <div class="session-list">
-        <p class="sidebar-empty">本会话事件见右侧轨迹。<br />重启服务后 session 会清空。</p>
+      <div class="session-list" id="session-list">
+        <p class="sidebar-empty">请先登录后查看历史。</p>
       </div>
       <div class="sidebar-foot">
-        <p id="cred-status" class="cred-mini">检查凭据…</p>
+        <div class="account-row">
+          <p id="account-label" class="account-label">未登录</p>
+          <button type="button" id="logout-btn" class="logout-btn" hidden>退出</button>
+        </div>
+        <p id="cred-status" class="cred-mini">登录后检查凭据</p>
       </div>
     </aside>
 
@@ -34,29 +66,27 @@
       <header class="hero">
         <p class="eyebrow">AI4SE · Coding Agent Harness</p>
         <h1 id="main-title">新任务</h1>
-        <p class="lede">本地安全 coding agent：围栏 / 护栏 / HITL，可切换 Mock 或真实大模型。</p>
+        <p id="session-id" class="meta session-meta"></p>
       </header>
 
-      <div class="layout" id="composer">
-        <section class="panel">
-          <h2>凭据</h2>
-          <p id="cred-status-main" class="status-line">状态：检查中…</p>
-          <form id="cred-form" class="cred-form">
-            <input type="password" id="api-key" placeholder="API Key（不会回显）" autocomplete="off" />
-            <div class="btn-row">
-              <button type="submit">保存</button>
-              <button type="button" id="cred-clear" class="ghost">清除</button>
-            </div>
-          </form>
-        </section>
-
-        <section class="panel">
-          <h2>任务</h2>
-          <form id="task-form">
-            <textarea id="task" rows="4" placeholder="输入任务目标，例如：列出工作区文件并说明结构…"></textarea>
+      <section class="panel settings-panel" id="settings-panel">
+        <div class="settings-stack" id="composer">
+          <section class="settings-block">
+            <h2>API 配置</h2>
+            <p id="cred-status-main" class="status-line">状态：检查中…</p>
+            <form id="cred-form" class="cred-form">
+              <input type="password" id="api-key" placeholder="API Key（不会回显）" autocomplete="off" />
+              <div class="btn-row">
+                <button type="submit">保存</button>
+                <button type="button" id="cred-clear" class="ghost">清除</button>
+              </div>
+            </form>
+          </section>
+          <section class="settings-block" id="model-settings">
+            <h2>模型设置</h2>
             <div class="field">
               <span>Workspace</span>
-              <input type="text" id="workspace" placeholder="留空=默认沙箱根目录；路径相对该根，用 . 即可" />
+              <input type="text" id="workspace" placeholder="" />
             </div>
             <label class="check">
               <input type="checkbox" id="use-real-llm" />
@@ -70,24 +100,102 @@
               <span>Model</span>
               <input type="text" id="llm-model" placeholder="可改，默认 deepseek-v4-flash" />
             </div>
-            <p class="hint">模型与 Base URL 留空则使用服务端默认配置。</p>
-            <div class="composer-actions">
-              <button type="submit" id="run-btn" class="primary">发送</button>
-            </div>
-          </form>
-          <p id="session-id" class="meta session-meta"></p>
-          <p id="session-error" class="error"></p>
-        </section>
-      </div>
+          </section>
+        </div>
+      </section>
 
       <section class="panel trace-panel">
         <div class="trace-header">
           <h2>运行轨迹</h2>
-          <p id="live-phase" class="live-phase">待命</p>
+          <div class="trace-header-actions">
+            <p id="live-phase" class="live-phase">待命</p>
+            <button type="button" id="toc-toggle" class="toc-toggle" aria-expanded="false" title="提问索引">
+              提问索引
+              <span id="toc-count" class="toc-count" hidden></span>
+            </button>
+          </div>
         </div>
-        <div id="trace" class="trace-empty">填写任务后点击发送；Mock 会演示 list_dir，真实 LLM 会按模型调用工具。</div>
+        <div id="trace" class="trace-empty">在底部输入任务后发送；运行中可暂停，完成后可重新输出。</div>
       </section>
     </main>
+
+    <button type="button" id="toc-rail" class="toc-rail" title="打开提问索引" hidden>Q</button>
+
+    <aside id="toc-drawer" class="toc-drawer" hidden>
+      <div class="toc-drawer-head">
+        <h2>提问索引</h2>
+        <button type="button" id="toc-close" class="toc-close" aria-label="关闭">×</button>
+      </div>
+      <p class="toc-hint">点击问题可跳转到对应位置</p>
+      <div id="toc-list" class="toc-list">
+        <p class="toc-empty">暂无提问</p>
+      </div>
+    </aside>
+  </div>
+
+  <div id="tools-sheet" class="tools-sheet" hidden>
+    <div class="tools-sheet-card" id="tools-sheet-card">
+      <div class="tools-sheet-head" id="tools-sheet-head">
+        <h2 id="tools-sheet-title">工作区</h2>
+        <span id="ws-root-label" class="tools-root meta"></span>
+        <button type="button" id="ws-refresh" class="ghost tools-refresh">刷新</button>
+        <button type="button" id="tools-sheet-close" class="tools-close" aria-label="关闭">×</button>
+      </div>
+
+      <div id="tools-files" class="tools-pane">
+        <div id="ws-browse" class="ws-browse">
+          <div class="ws-toolbar">
+            <button type="button" id="ws-up" class="ghost" disabled>上级</button>
+            <code id="ws-path" class="ws-path">.</code>
+          </div>
+          <div id="ws-list" class="ws-list"><p class="meta">加载中…</p></div>
+        </div>
+      </div>
+
+      <div id="ws-preview-panel" class="ws-preview-panel" hidden>
+        <div class="ws-preview-bar">
+          <button type="button" id="ws-preview-back" class="ws-preview-back" title="返回目录">←</button>
+          <span id="ws-file-name" class="ws-preview-name">—</span>
+        </div>
+        <pre id="ws-preview" class="ws-preview"></pre>
+      </div>
+
+      <div id="tools-term" class="tools-pane" hidden>
+        <pre id="term-out" class="term-out">$</pre>
+        <form id="term-form" class="term-form">
+          <span class="term-prompt">$</span>
+          <input type="text" id="term-input" placeholder="例如：dir  或  gcc --version" autocomplete="off" />
+          <button type="submit" class="primary">运行</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="dock" id="dock">
+    <form id="task-form" class="dock-form">
+      <div class="dock-box">
+        <div class="dock-tool-btns">
+          <button type="button" id="dock-files-btn" class="dock-tool-btn" title="工作区" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="currentColor" d="M3.5 6.5A2.5 2.5 0 0 1 6 4h4.2l1.4 1.6H18a2.5 2.5 0 0 1 2.5 2.5V18a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V6.5Z"/>
+            </svg>
+          </button>
+          <button type="button" id="dock-term-btn" class="dock-tool-btn" title="终端" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+              <path fill="currentColor" d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-13Zm3.2 3.1 1.1-1.1L11.9 12l-3.6 4.5-1.1-1.1L9.7 12 7.2 8.6Zm5.1 7.4h4.5v-1.5h-4.5v1.5Z"/>
+            </svg>
+          </button>
+        </div>
+        <textarea id="task" rows="2" placeholder=""></textarea>
+        <div class="dock-actions">
+          <button type="submit" id="run-btn" class="dock-send primary" title="发送">发送</button>
+          <button type="button" id="pause-btn" class="dock-pause" hidden title="暂停">
+            <span class="pause-icon" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+      <p id="session-error" class="error dock-error"></p>
+    </form>
   </div>
 
   <div id="hitl-overlay" class="hitl-overlay" hidden>
@@ -110,6 +218,26 @@
       <div class="hitl-actions">
         <button type="button" id="hitl-reject" class="danger">Deny</button>
         <button type="button" id="hitl-approve" class="primary">Accept</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="regen-overlay" class="hitl-overlay" hidden>
+    <div class="hitl-card" role="dialog" aria-modal="true" aria-labelledby="regen-title">
+      <div class="hitl-card-head">
+        <span class="hitl-dot" aria-hidden="true"></span>
+        <div>
+          <p class="hitl-kicker">重新输出</p>
+          <h3 id="regen-title">是否复原文件版本？</h3>
+        </div>
+      </div>
+      <p id="regen-reason" class="hitl-reason">
+        将重新执行该问题。若选择复原，工作区文本文件会回到该问题开始前的快照（该问题期间新建的文件会被删除）。
+      </p>
+      <div class="hitl-actions">
+        <button type="button" id="regen-cancel" class="ghost">取消</button>
+        <button type="button" id="regen-keep" class="ghost">不复原，仅重跑</button>
+        <button type="button" id="regen-restore" class="primary">复原并重跑</button>
       </div>
     </div>
   </div>

@@ -62,6 +62,7 @@ class Session:
     task: str
     workspace: str
     mode: str
+    title: str = ""
     status: SessionStatus = SessionStatus.RUNNING
     step: int = 0
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))

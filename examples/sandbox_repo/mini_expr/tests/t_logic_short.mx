@@ -1,0 +1,6 @@
+x=0;
+y=0;
+if (0 && (x=1)) { print(x); } else { print(99); }
+if (1 || (y=1)) { print(y); }
+print(x);
+print(y);

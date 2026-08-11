@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import ast
 import json
+import re
 import uuid
 from typing import Any
 
@@ -8,6 +10,37 @@ import httpx
 
 from safecode_harness.llm.port import FinalText, Message, ToolCall, ToolSpec
 from safecode_harness.models import Action
+
+_PSEUDO_TOOL_CALL = re.compile(
+    r"^tool_call\s+([A-Za-z_][\w]*)\s+(.+)$",
+    re.DOTALL,
+)
+
+
+def parse_pseudo_tool_call(content: str) -> ToolCall | None:
+    """Recover ToolCall when the model imitates history text instead of tool_calls."""
+    text = (content or "").strip()
+    if not text.startswith("tool_call "):
+        return None
+    m = _PSEUDO_TOOL_CALL.match(text)
+    if not m:
+        return None
+    name, raw_args = m.group(1), m.group(2).strip()
+    args: dict[str, Any]
+    try:
+        parsed = ast.literal_eval(raw_args)
+        if not isinstance(parsed, dict):
+            return None
+        args = parsed
+    except (SyntaxError, ValueError):
+        try:
+            parsed = json.loads(raw_args)
+        except json.JSONDecodeError:
+            return None
+        if not isinstance(parsed, dict):
+            return None
+        args = parsed
+    return ToolCall(Action(id=str(uuid.uuid4()), tool=name, args=args))
 
 
 class OpenAICompatLLM:
@@ -17,27 +50,82 @@ class OpenAICompatLLM:
         api_key: str,
         model: str,
         client: httpx.Client | None = None,
-        timeout_sec: float = 120.0,
+        timeout_sec: float = 300.0,
+        max_retries: int = 1,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
+        self.timeout_sec = float(timeout_sec)
+        self.max_retries = max(0, int(max_retries))
         self._owns_client = client is None
         self._client = client or httpx.Client(
-            timeout=httpx.Timeout(timeout_sec, connect=15.0)
+            timeout=httpx.Timeout(
+                self.timeout_sec,
+                connect=min(30.0, self.timeout_sec),
+                read=self.timeout_sec,
+                write=min(60.0, self.timeout_sec),
+                pool=min(30.0, self.timeout_sec),
+            )
         )
 
-    def complete(self, messages: list[Message], tools: list[ToolSpec]) -> FinalText | ToolCall:
+    def _to_api_messages(self, messages: list[Message]) -> list[dict[str, Any]]:
         api_messages: list[dict[str, Any]] = []
         for m in messages:
             if m.role == "tool":
+                item: dict[str, Any] = {
+                    "role": "tool",
+                    "content": m.content,
+                }
+                if m.tool_call_id:
+                    item["tool_call_id"] = m.tool_call_id
+                else:
+                    # Legacy plain tool rows — keep usable for older transcripts.
+                    item = {"role": "user", "content": f"[tool_result]\n{m.content}"}
+                api_messages.append(item)
+                continue
+
+            if m.role == "assistant" and m.tool_calls:
                 api_messages.append(
-                    {"role": "user", "content": f"[tool_result]\n{m.content}"}
+                    {
+                        "role": "assistant",
+                        "content": m.content or None,
+                        "tool_calls": m.tool_calls,
+                    }
                 )
-            elif m.role == "assistant" and m.content.startswith("tool_call "):
+                continue
+
+            # Legacy assistant rows written as "tool_call name {...}"
+            if m.role == "assistant" and m.content.startswith("tool_call "):
+                pseudo = parse_pseudo_tool_call(m.content)
+                if pseudo is not None:
+                    api_messages.append(
+                        {
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": pseudo.action.id,
+                                    "type": "function",
+                                    "function": {
+                                        "name": pseudo.action.tool,
+                                        "arguments": json.dumps(
+                                            pseudo.action.args, ensure_ascii=False
+                                        ),
+                                    },
+                                }
+                            ],
+                        }
+                    )
+                    continue
                 api_messages.append({"role": "assistant", "content": m.content})
-            else:
-                api_messages.append({"role": m.role, "content": m.content})
+                continue
+
+            api_messages.append({"role": m.role, "content": m.content})
+        return api_messages
+
+    def complete(self, messages: list[Message], tools: list[ToolSpec]) -> FinalText | ToolCall:
+        api_messages = self._to_api_messages(messages)
 
         payload: dict[str, Any] = {
             "model": self.model,
@@ -61,23 +149,37 @@ class OpenAICompatLLM:
             "Content-Type": "application/json",
         }
         url = f"{self.base_url}/chat/completions"
-        try:
-            resp = self._client.post(url, headers=headers, json=payload)
-            resp.raise_for_status()
-        except httpx.TimeoutException as exc:
+        attempts = 1 + self.max_retries
+        resp: httpx.Response | None = None
+        for attempt in range(attempts):
+            try:
+                resp = self._client.post(url, headers=headers, json=payload)
+                resp.raise_for_status()
+                break
+            except httpx.TimeoutException as exc:
+                if attempt + 1 >= attempts:
+                    raise RuntimeError(
+                        f"LLM 请求超时（{self.base_url}，model={self.model}，"
+                        f"timeout={self.timeout_sec:.0f}s，retried={attempt}）。"
+                        "上游网关过慢或不可达；可在 safecode.default.yaml 增大 "
+                        "llm.timeout_sec，或设置环境变量 SAFECODE_LLM_TIMEOUT_SEC；"
+                        "也可稍后重试，或先用 Mock 模式验证 harness。"
+                    ) from exc
+                continue
+            except httpx.HTTPStatusError as exc:
+                status = exc.response.status_code if exc.response is not None else "?"
+                raise RuntimeError(
+                    f"LLM HTTP {status}（{self.base_url}，model={self.model}）：{exc}"
+                ) from exc
+            except httpx.HTTPError as exc:
+                raise RuntimeError(
+                    f"LLM 网络错误（{self.base_url}，model={self.model}）：{exc}"
+                ) from exc
+
+        if resp is None:
             raise RuntimeError(
-                f"LLM 请求超时（{self.base_url}，model={self.model}）。"
-                "上游网关过慢或不可达；可稍后重试，或先用 Mock 模式验证 harness。"
-            ) from exc
-        except httpx.HTTPStatusError as exc:
-            status = exc.response.status_code if exc.response is not None else "?"
-            raise RuntimeError(
-                f"LLM HTTP {status}（{self.base_url}，model={self.model}）：{exc}"
-            ) from exc
-        except httpx.HTTPError as exc:
-            raise RuntimeError(
-                f"LLM 网络错误（{self.base_url}，model={self.model}）：{exc}"
-            ) from exc
+                f"LLM 请求失败（{self.base_url}，model={self.model}）：无响应"
+            )
 
         data = resp.json()
         choice = data["choices"][0]["message"]
@@ -93,4 +195,10 @@ class OpenAICompatLLM:
                 args = {}
             action_id = str(tc.get("id") or uuid.uuid4())
             return ToolCall(Action(id=action_id, tool=name, args=args))
-        return FinalText(content=str(choice.get("content") or ""))
+
+        content = str(choice.get("content") or "")
+        # Some models echo our old transcript format as plain text.
+        pseudo = parse_pseudo_tool_call(content)
+        if pseudo is not None:
+            return pseudo
+        return FinalText(content=content)

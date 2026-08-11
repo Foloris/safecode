@@ -1,10 +1,12 @@
 mode: demo
 workspace: examples/sandbox_repo
+# 账号与任务轨迹持久化目录（可用环境变量 SAFECODE_DATA_DIR 覆盖）
+# data_dir: ~/.safecode
 llm:
   provider: mock
   base_url: https://njusehub.info/v1
   model: deepseek-v4-flash
-  timeout_sec: 120
+  timeout_sec: 300
 hitl:
   timeout_sec: 300
 guardrails:
@@ -16,4 +18,4 @@ guardrails:
     - 'git\s+push\s+--force'
     - 'git\s+reset\s+--hard'
 test_command: pytest -q
-max_steps: 30
+max_steps: 0  # 0 = unlimited
