@@ -83,6 +83,31 @@ Dockerfile / .gitlab-ci.yml
 - 演示模式默认 MockLLM，沙箱仅限 `examples/sandbox_repo`。
 - 任务记录按账号隔离，持久化在本地 SQLite（默认 `~/.safecode/harness.db`，可用 `SAFECODE_DATA_DIR` 覆盖）。
 
+## 线上部署（公网 WebUI）
+
+课程交付可用公网 URL。推荐：**GitHub + Render 云端构建**（无需本机推 Docker Hub）。
+
+源码镜像：https://github.com/Foloris/safecode
+
+1. 用 Google / 邮箱登录 [Render](https://render.com)（不要用学校 GitLab 账号）。
+2. **New → Web Service**，连接 GitHub 仓库 `Foloris/safecode`。
+3. 设置：
+   - Language / Environment：**Docker**
+   - Branch：`main`
+   - Instance Port：`8000`
+   - 环境变量：`MODE=demo`
+4. 创建并等待 Deploy 成功，得到 `https://xxxx.onrender.com`。
+5. 打开站点后注册或使用演示账号登录：`demo` / `demo1234`。
+
+免费实例闲置会休眠，首次打开可能需等待约 1 分钟。
+
+本地同步到 GitHub：
+
+```bash
+git remote add github https://github.com/Foloris/safecode.git   # 仅需一次
+git push github main
+```
+
 ## 已知限制
 
 - 符号链接逃逸检测依赖平台能力；无法建链时相关用例 skip，解析失败 fail-closed。
