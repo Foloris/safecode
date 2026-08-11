@@ -453,7 +453,10 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         user: UserRecord = Depends(require_user),
     ) -> dict[str, bool]:
         _ = user
-        return creds.status()
+        try:
+            return creds.status()
+        except Exception:
+            return {"configured": False}
 
     @app.post("/api/credentials")
     def credentials_set(
@@ -461,7 +464,10 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         user: UserRecord = Depends(require_user),
     ) -> dict[str, bool]:
         _ = user
-        creds.set_key(body.api_key)
+        try:
+            creds.set_key(body.api_key)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=f"保存凭据失败: {exc}") from exc
         return {"configured": True}
 
     @app.delete("/api/credentials")
@@ -469,7 +475,10 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         user: UserRecord = Depends(require_user),
     ) -> dict[str, bool]:
         _ = user
-        creds.clear()
+        try:
+            creds.clear()
+        except Exception:
+            pass
         return {"configured": False}
 
     @app.post("/api/sessions")

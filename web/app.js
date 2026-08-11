@@ -181,6 +181,12 @@ function setPhase(text, busy) {
 async function refreshCredStatus() {
   const statusEl = document.getElementById("cred-status");
   const mainEl = document.getElementById("cred-status-main");
+  if (!authToken) {
+    const msg = "登录后检查凭据";
+    statusEl.textContent = msg;
+    mainEl.textContent = "状态：" + msg;
+    return;
+  }
   try {
     const r = await apiFetch("/api/credentials/status");
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -189,9 +195,9 @@ async function refreshCredStatus() {
     statusEl.textContent = text;
     mainEl.textContent = "状态：" + text;
   } catch (err) {
-    const msg = "无法读取凭据状态";
+    const msg = "未配置 API Key";
     statusEl.textContent = msg;
-    mainEl.textContent = "状态：" + msg;
+    mainEl.textContent = "状态：" + msg + "（云端可设环境变量 SAFECODE_API_KEY）";
     console.error("refreshCredStatus failed:", err);
   }
 }
