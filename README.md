@@ -1,13 +1,18 @@
 # SafeCode Harness
 
-本地安全 Coding Agent Harness：自研 agent 主循环 + 治理护栏（WorkspaceFence / Guardrail / HITL）+ 测试反馈回灌。  
-让开发者在指定 workspace 内放心把 coding agent「放开跑」——危险动作可拦截、可人工审批。
+本地安全 Coding Agent Harness：自研主循环 + 工具调用 + 治理护栏，让人在指定 workspace 里敢把 coding agent「放开跑」。
 
 ## 简介
 
-- **Agent = LLM + Harness**：本仓库交付的是自研 harness 内核（非 LangChain AgentExecutor 等高层框架）。
-- **主贡献：治理** — 工作区围栏、规则护栏、HITL 状态机；均可用 MockLLM 做确定性单测。
-- **双模式**：`local` 对本机仓库；`demo` 使用沙箱示例仓 + 默认 MockLLM（适合公网演示）。
+SafeCode 是一门 AI4SE 课程的 **A 类 Coding Agent Harness** 实现。核心不是再包一层业务应用，而是把「Agent = LLM + Harness」里的 harness 做扎实：
+
+- **主循环**：规划 → 调工具 → 观察结果 → 继续，直到完成或被取消
+- **治理**：WorkspaceFence（不出界）、Guardrail（规则拦截）、HITL（危险操作需人工批准）
+- **反馈**：测试/工具结果回灌对话，支持追问与重新输出
+- **账号与持久化**：本地注册/登录后，按用户保存完整任务轨迹；支持删除单条历史
+- **双模式**：`local` 对本机仓库；`demo` 用沙箱 + MockLLM，方便演示与单测
+
+机制均可在**移除真实 LLM** 的情况下用 MockLLM 做确定性测试。
 
 ## 安装
 
@@ -30,6 +35,7 @@ safecode cred clear
 safecode serve --host 127.0.0.1 --port 8000
 
 # 浏览器打开 http://127.0.0.1:8000
+# 首次使用需注册或登录（内置演示账号 demo / demo1234）
 ```
 
 一键测试：
@@ -75,6 +81,7 @@ Dockerfile / .gitlab-ci.yml
 - 禁止把 key 写入 Git、镜像层或日志。
 - 工具调用前经 WorkspaceFence → Guardrail →（必要时）HITL；`deny` / 未批准绝不执行。
 - 演示模式默认 MockLLM，沙箱仅限 `examples/sandbox_repo`。
+- 任务记录按账号隔离，持久化在本地 SQLite（默认 `~/.safecode/harness.db`，可用 `SAFECODE_DATA_DIR` 覆盖）。
 
 ## 已知限制
 
@@ -85,6 +92,7 @@ Dockerfile / .gitlab-ci.yml
 
 ## CI
 
-- Pipelines：https://git.nju.edu.cn/Liushiwen/ai4se/-/pipelines
-- 课程要求：每次 push 自动运行 **`unit-test`**（`pytest -q`）
+- Pipelines：[https://git.nju.edu.cn/Liushiwen/ai4se/-/pipelines](https://git.nju.edu.cn/Liushiwen/ai4se/-/pipelines)
+- 课程要求：每次 push 自动运行 `**unit-test**`（`pytest -q`）
 - `build-image` 为可选手动 job；学校 Runner 常无 Docker-in-Docker，本地可用 `docker build` 验证镜像
+
