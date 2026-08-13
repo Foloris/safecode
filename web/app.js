@@ -862,8 +862,8 @@ function renderSessionList() {
       const active = s.id === currentSession ? " is-active" : "";
       const title = sessionTitleOf(s);
       const tone = sessionStatusTone(s.status);
-      return `<div class="session-item-wrap${active}">
-      <button type="button" class="session-item" data-session-id="${attrEscape(
+      return `<div class="session-item${active}" data-session-id="${attrEscape(s.id)}">
+      <button type="button" class="session-item-main" data-session-id="${attrEscape(
         s.id
       )}">
       <span class="session-item-title">${escapeHtml(title)}</span>
@@ -1925,7 +1925,7 @@ document.getElementById("session-list").addEventListener("click", async (e) => {
     }
     return;
   }
-  const btn = e.target.closest(".session-item");
+  const btn = e.target.closest(".session-item-main");
   if (!btn) return;
   switchSession(btn.getAttribute("data-session-id"));
 });
@@ -1991,23 +1991,38 @@ async function refreshWorkspace(path) {
 }
 
 function showWorkspaceBrowse() {
-  const card = document.getElementById("tools-sheet-card");
-  const files = document.getElementById("tools-files");
-  const preview = document.getElementById("ws-preview-panel");
-  card?.classList.remove("is-previewing");
-  if (preview) preview.hidden = true;
-  if (toolsSheetMode === "files" && files) files.hidden = false;
+  applyToolsView(toolsSheetMode === "term" ? "term" : "files");
 }
 
 function showWorkspacePreview() {
+  applyToolsView("preview");
+}
+
+function applyToolsView(view) {
   const card = document.getElementById("tools-sheet-card");
   const files = document.getElementById("tools-files");
   const term = document.getElementById("tools-term");
   const preview = document.getElementById("ws-preview-panel");
-  card?.classList.add("is-previewing");
-  if (files) files.hidden = true;
-  if (term) term.hidden = true;
-  if (preview) preview.hidden = false;
+  const head = document.getElementById("tools-sheet-head");
+  if (!card) return;
+
+  card.classList.remove(
+    "is-previewing",
+    "is-term-mode",
+    "view-files",
+    "view-preview",
+    "view-term"
+  );
+  if (view === "files" || view === "preview" || view === "term") {
+    card.classList.add(`view-${view}`);
+  }
+  if (view === "preview") card.classList.add("is-previewing");
+  if (view === "term") card.classList.add("is-term-mode");
+
+  if (files) files.hidden = view !== "files";
+  if (term) term.hidden = view !== "term";
+  if (preview) preview.hidden = view !== "preview";
+  if (head) head.hidden = view === "preview";
 }
 
 async function previewWorkspaceFile(path) {
@@ -2053,9 +2068,6 @@ async function runTerminalCommand(command) {
 
 function setToolsSheet(mode) {
   const sheet = document.getElementById("tools-sheet");
-  const card = document.getElementById("tools-sheet-card");
-  const filesPane = document.getElementById("tools-files");
-  const termPane = document.getElementById("tools-term");
   const title = document.getElementById("tools-sheet-title");
   const refreshBtn = document.getElementById("ws-refresh");
   const rootLabel = document.getElementById("ws-root-label");
@@ -2065,8 +2077,7 @@ function setToolsSheet(mode) {
   if (!mode || mode === toolsSheetMode) {
     toolsSheetMode = null;
     if (sheet) sheet.hidden = true;
-    card?.classList.remove("is-term-mode");
-    showWorkspaceBrowse();
+    applyToolsView(null);
     filesBtn?.classList.remove("is-active");
     termBtn?.classList.remove("is-active");
     filesBtn?.setAttribute("aria-pressed", "false");
@@ -2076,10 +2087,7 @@ function setToolsSheet(mode) {
 
   toolsSheetMode = mode;
   if (sheet) sheet.hidden = false;
-  card?.classList.toggle("is-term-mode", mode === "term");
-  showWorkspaceBrowse();
-  if (filesPane) filesPane.hidden = mode !== "files";
-  if (termPane) termPane.hidden = mode !== "term";
+  applyToolsView(mode === "term" ? "term" : "files");
   if (title) title.textContent = mode === "files" ? "工作区" : "终端";
   if (refreshBtn) refreshBtn.hidden = mode !== "files";
   if (rootLabel) rootLabel.hidden = mode !== "files";
