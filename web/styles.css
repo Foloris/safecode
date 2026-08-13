@@ -101,13 +101,11 @@ body.auth-pending {
   font-size: 0.85rem;
   line-height: 1.45;
 }
-.session-row {
-  display: flex;
-  align-items: stretch;
-  gap: 0.25rem;
+.session-item-wrap {
+  position: relative;
   margin-bottom: 0.35rem;
 }
-.session-row.is-active .session-item {
+.session-item-wrap.is-active .session-item {
   background: rgba(15, 118, 110, 0.35);
   border-color: rgba(125, 211, 192, 0.45);
 }
@@ -115,9 +113,9 @@ body.auth-pending {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  flex: 1;
+  width: 100%;
   min-width: 0;
-  padding: 0.65rem 0.7rem;
+  padding: 0.65rem 2rem 0.65rem 0.7rem;
   border: 1px solid rgba(255,255,255,0.08);
   border-radius: 10px;
   background: rgba(255,255,255,0.04);
@@ -131,19 +129,31 @@ body.auth-pending {
   border-color: rgba(255,255,255,0.14);
 }
 .session-delete {
-  flex: 0 0 auto;
-  width: 2rem;
-  border: 1px solid rgba(255,255,255,0.08);
-  border-radius: 10px;
-  background: rgba(255,255,255,0.04);
-  color: rgba(252, 165, 165, 0.85);
-  font-size: 1.1rem;
+  position: absolute;
+  top: 0.4rem;
+  right: 0.35rem;
+  z-index: 1;
+  width: 1.55rem;
+  height: 1.55rem;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: rgba(252, 165, 165, 0.9);
+  font-size: 1.05rem;
   line-height: 1;
   cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease, background 0.12s ease;
+}
+.session-item-wrap:hover .session-delete,
+.session-item-wrap:focus-within .session-delete {
+  opacity: 1;
+  pointer-events: auto;
 }
 .session-delete:hover {
-  background: rgba(185, 28, 28, 0.35);
-  border-color: rgba(252, 165, 165, 0.45);
+  background: rgba(185, 28, 28, 0.4);
   color: #fecaca;
 }
 .session-item-title {
@@ -509,6 +519,33 @@ body.auth-pending {
   border-radius: 18px;
   overflow: hidden;
 }
+.ws-preview-panel[hidden] {
+  display: none !important;
+}
+.tools-pane[hidden] {
+  display: none !important;
+}
+.tools-sheet-card.is-term-mode {
+  max-height: none;
+  padding: 0.7rem 0.85rem 0.75rem;
+}
+.tools-sheet-card.is-term-mode .tools-sheet-head {
+  margin-bottom: 0.45rem;
+}
+.term-out {
+  margin: 0 0 0.45rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 12px;
+  background: #1c2430;
+  color: #d5dde8;
+  border: 1px solid #2a3545;
+  font: 400 0.8rem/1.45 var(--mono);
+  min-height: 0;
+  max-height: min(28vh, 220px);
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
 .ws-preview-bar {
   display: flex;
   align-items: center;
@@ -555,20 +592,6 @@ body.auth-pending {
   overflow: auto;
   flex: 1;
   background: transparent;
-}
-.term-out {
-  margin: 0 0 0.55rem;
-  padding: 0.75rem 0.85rem;
-  border-radius: 12px;
-  background: #1c2430;
-  color: #d5dde8;
-  border: 1px solid #2a3545;
-  font: 400 0.8rem/1.45 var(--mono);
-  min-height: 140px;
-  max-height: min(32vh, 240px);
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
 }
 .term-form {
   display: flex;

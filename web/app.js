@@ -862,7 +862,7 @@ function renderSessionList() {
       const active = s.id === currentSession ? " is-active" : "";
       const title = sessionTitleOf(s);
       const tone = sessionStatusTone(s.status);
-      return `<div class="session-row${active}">
+      return `<div class="session-item-wrap${active}">
       <button type="button" class="session-item" data-session-id="${attrEscape(
         s.id
       )}">
@@ -2053,6 +2053,7 @@ async function runTerminalCommand(command) {
 
 function setToolsSheet(mode) {
   const sheet = document.getElementById("tools-sheet");
+  const card = document.getElementById("tools-sheet-card");
   const filesPane = document.getElementById("tools-files");
   const termPane = document.getElementById("tools-term");
   const title = document.getElementById("tools-sheet-title");
@@ -2064,6 +2065,7 @@ function setToolsSheet(mode) {
   if (!mode || mode === toolsSheetMode) {
     toolsSheetMode = null;
     if (sheet) sheet.hidden = true;
+    card?.classList.remove("is-term-mode");
     showWorkspaceBrowse();
     filesBtn?.classList.remove("is-active");
     termBtn?.classList.remove("is-active");
@@ -2074,6 +2076,7 @@ function setToolsSheet(mode) {
 
   toolsSheetMode = mode;
   if (sheet) sheet.hidden = false;
+  card?.classList.toggle("is-term-mode", mode === "term");
   showWorkspaceBrowse();
   if (filesPane) filesPane.hidden = mode !== "files";
   if (termPane) termPane.hidden = mode !== "term";
