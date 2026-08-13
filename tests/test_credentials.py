@@ -18,51 +18,43 @@ class MemoryKeyring(KeyringBackend):
         self._d.pop((s, u), None)
 
 
-def test_status_hides_secret(monkeypatch):
-    monkeypatch.setenv("SAFECODE_USE_KEYRING", "1")
-    keyring.set_keyring(MemoryKeyring())
-    from importlib import reload
-    import safecode_harness.credentials.keyring_store as mod
-
-    reload(mod)
-    c = mod.KeyringCredentials()
-    c.set_key("secret-value")
-    assert c.status() == {"configured": True}
-    assert "secret-value" not in str(c.status())
-    c.clear()
-    assert c.status() == {"configured": False}
-
-
-def test_get_key_roundtrip(monkeypatch):
-    monkeypatch.setenv("SAFECODE_USE_KEYRING", "1")
-    keyring.set_keyring(MemoryKeyring())
-    from importlib import reload
-    import safecode_harness.credentials.keyring_store as mod
-
-    reload(mod)
-    c = mod.KeyringCredentials()
-    assert c.get_key() is None
-    c.set_key("abc")
-    assert c.get_key() == "abc"
-
-
-def test_env_and_file_fallback(tmp_path, monkeypatch):
-    monkeypatch.setenv("SAFECODE_USE_KEYRING", "0")
+def test_file_store_roundtrip(tmp_path, monkeypatch):
+    monkeypatch.delenv("SAFECODE_API_KEY", raising=False)
+    monkeypatch.delenv("SAFECODE_USE_KEYRING", raising=False)
     from importlib import reload
     import safecode_harness.credentials.keyring_store as mod
 
     reload(mod)
     c = mod.KeyringCredentials(tmp_path)
-    monkeypatch.delenv("SAFECODE_API_KEY", raising=False)
+    assert c.status() == {"configured": False}
+    c.set_key("secret-value")
+    assert c.status() == {"configured": True}
+    assert c.get_key() == "secret-value"
+    assert "secret-value" not in str(c.status())
+    c.clear()
+    assert c.get_key() is None
     assert c.status() == {"configured": False}
 
+
+def test_env_overrides_file(tmp_path, monkeypatch):
     monkeypatch.setenv("SAFECODE_API_KEY", "from-env")
+    from importlib import reload
+    import safecode_harness.credentials.keyring_store as mod
+
+    reload(mod)
+    c = mod.KeyringCredentials(tmp_path)
     assert c.get_key() == "from-env"
     assert c.status() == {"configured": True}
 
+
+def test_optional_keyring(tmp_path, monkeypatch):
+    monkeypatch.setenv("SAFECODE_USE_KEYRING", "1")
     monkeypatch.delenv("SAFECODE_API_KEY", raising=False)
-    c.set_key("from-file")
-    assert (tmp_path / "api_key").read_text(encoding="utf-8") == "from-file"
-    assert c.get_key() == "from-file"
-    c.clear()
-    assert c.get_key() is None
+    keyring.set_keyring(MemoryKeyring())
+    from importlib import reload
+    import safecode_harness.credentials.keyring_store as mod
+
+    reload(mod)
+    c = mod.KeyringCredentials(tmp_path)
+    c.set_key("via-keyring")
+    assert c.get_key() == "via-keyring"

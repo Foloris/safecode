@@ -189,7 +189,12 @@ async function refreshCredStatus() {
   }
   try {
     const r = await apiFetch("/api/credentials/status");
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    if (!r.ok) {
+      const msg = "未配置 API Key";
+      statusEl.textContent = msg;
+      mainEl.textContent = "状态：" + msg;
+      return;
+    }
     const data = await r.json();
     const text = data.configured ? "凭据已配置" : "未配置 API Key";
     statusEl.textContent = text;
@@ -197,7 +202,7 @@ async function refreshCredStatus() {
   } catch (err) {
     const msg = "未配置 API Key";
     statusEl.textContent = msg;
-    mainEl.textContent = "状态：" + msg + "（云端可设环境变量 SAFECODE_API_KEY）";
+    mainEl.textContent = "状态：" + msg;
     console.error("refreshCredStatus failed:", err);
   }
 }

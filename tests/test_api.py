@@ -60,6 +60,20 @@ def test_default_demo_account(tmp_path):
     assert login.status_code == 200
     assert login.json()["username"] == "demo"
     assert login.json()["token"]
+    h = _headers(login.json()["token"])
+    ver = client.get("/api/version")
+    assert ver.status_code == 200
+    assert "cred" in ver.json()["version"]
+    st = client.get("/api/credentials/status", headers=h)
+    assert st.status_code == 200
+    assert st.json() == {"configured": False}
+    saved = client.post(
+        "/api/credentials",
+        headers=h,
+        json={"api_key": "demo-user-key"},
+    )
+    assert saved.status_code == 200
+    assert client.get("/api/credentials/status", headers=h).json() == {"configured": True}
 
 
 def test_workspace_list_and_shell(tmp_path):

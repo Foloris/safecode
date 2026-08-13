@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import uuid
 from datetime import datetime, timezone
@@ -448,11 +449,22 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     def auth_me(user: UserRecord = Depends(require_user)) -> dict[str, str]:
         return {"id": user.id, "username": user.username}
 
+    @app.get("/api/version")
+    def api_version() -> dict[str, str]:
+        return {"version": "2026-08-13-cred-v3", "service": "safecode-harness"}
+
     @app.get("/api/credentials/status")
     def credentials_status(
         user: UserRecord = Depends(require_user),
     ) -> dict[str, bool]:
         _ = user
+        # Never raise: UI must always get a boolean status.
+        try:
+            key = (os.environ.get("SAFECODE_API_KEY") or "").strip()
+            if key:
+                return {"configured": True}
+        except Exception:
+            pass
         try:
             return {"configured": bool(creds.get_key())}
         except Exception:
