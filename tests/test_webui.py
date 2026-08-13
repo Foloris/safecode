@@ -31,18 +31,20 @@ def test_index_served(tmp_path):
     assert r.status_code == 200
     assert "SafeCode" in r.text
     assert 'id="hitl-overlay"' in r.text
-    assert 'id="auth-gate"' in r.text
-    assert 'id="auth-form"' in r.text
-    assert 'id="logout-btn"' in r.text
+    assert 'id="auth-gate"' not in r.text
+    assert 'id="auth-form"' not in r.text
+    assert 'id="logout-btn"' not in r.text
+    assert "演示模式" in r.text
     assert "Accept" in r.text
     assert "Deny" in r.text
     js = client.get("/static/app.js")
     assert js.status_code == 200
     assert "findPendingHitl" in js.text
     assert "apiFetch" in js.text
-    assert "bootstrapAuth" in js.text
+    assert "enterAppShell" in js.text
+    assert "bootstrapAuth" not in js.text
     assert "session-delete" in js.text
-    assert "/api/auth/login" in js.text
+    assert "/api/auth/login" not in js.text
     assert "codeBlock" in js.text
     assert "renderArgs" in js.text
     assert "applyEvents" in js.text

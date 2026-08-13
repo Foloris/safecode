@@ -245,11 +245,17 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         token: str | None = Query(default=None),
     ) -> UserRecord:
         # EventSource cannot set Authorization; allow ?token= for SSE.
+        # No token → demo guest so the WebUI can be used without a login screen.
         access = _parse_bearer(authorization) or (token.strip() if token else None)
-        user = store.user_from_token(access)
-        if user is None:
-            raise HTTPException(status_code=401, detail="未登录或令牌无效")
-        return user
+        if access:
+            user = store.user_from_token(access)
+            if user is None:
+                raise HTTPException(status_code=401, detail="未登录或令牌无效")
+            return user
+        guest = store.verify_user("demo", "demo1234")
+        if guest is None:
+            guest = store.ensure_user("demo", "demo1234")
+        return guest
 
     def persist_runtime(runtime: SessionRuntime) -> None:
         session = runtime.session

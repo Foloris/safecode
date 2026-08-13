@@ -36,15 +36,17 @@
 
 ## 2. 用户故事（INVEST）
 
-| ID | 故事 | 验收要点 |
-|----|------|----------|
-| US-1 | 作为开发者，我希望指定本机 workspace 并提交自然语言任务，以便 agent 在围栏内读写文件与运行命令。 | 路径越界被拒绝；允许的读写在 root 内成功。 |
-| US-2 | 作为开发者，我希望危险命令在执行前被拦截或进入审批，以便我不会因 agent 误操作毁掉环境。 | `deny` 永不执行；`ask` 在批准前不执行。 |
-| US-3 | 作为开发者，我希望在 WebUI 上批准/拒绝/等待超时，以便 HITL 流程可操作、可观测。 | 状态 `pending → approved\|rejected\|timeout`；拒绝/超时后工具未执行。 |
-| US-4 | 作为开发者，我希望测试失败结果以结构化方式回灌，以便 agent 能修正而不是盲目重试。 | `run_tests` 非零退出时上下文含 exit_code 与失败摘要。 |
-| US-5 | 作为开发者，我希望 API Key 存入 OS 钥匙串且状态查询不回显明文，以便凭据不进 Git/日志。 | 录入/更新/清除可用；状态仅 `configured: bool`。 |
-| US-6 | 作为评审者，我希望在无网络、MockLLM 下跑通机制演示，以便证明护栏与反馈是代码机制。 | 三条演示确定性通过（见 §10）。 |
-| US-7 | 作为访客，我希望打开公网演示 WebUI，在沙箱仓库上观察循环与护栏事件，以便理解产品而无需本机安装。 | `MODE=demo` 默认 MockLLM；workspace 固定沙箱。 |
+
+| ID   | 故事                                                        | 验收要点                                                  |
+| ---- | --------------------------------------------------------- | ----------------------------------------------------- |
+| US-1 | 作为开发者，我希望指定本机 workspace 并提交自然语言任务，以便 agent 在围栏内读写文件与运行命令。 | 路径越界被拒绝；允许的读写在 root 内成功。                              |
+| US-2 | 作为开发者，我希望危险命令在执行前被拦截或进入审批，以便我不会因 agent 误操作毁掉环境。           | `deny` 永不执行；`ask` 在批准前不执行。                            |
+| US-3 | 作为开发者，我希望在 WebUI 上批准/拒绝/等待超时，以便 HITL 流程可操作、可观测。           | 状态 `pending → approved|rejected|timeout`；拒绝/超时后工具未执行。 |
+| US-4 | 作为开发者，我希望测试失败结果以结构化方式回灌，以便 agent 能修正而不是盲目重试。              | `run_tests` 非零退出时上下文含 exit_code 与失败摘要。                |
+| US-5 | 作为开发者，我希望 API Key 存入 OS 钥匙串且状态查询不回显明文，以便凭据不进 Git/日志。      | 录入/更新/清除可用；状态仅 `configured: bool`。                    |
+| US-6 | 作为评审者，我希望在无网络、MockLLM 下跑通机制演示，以便证明护栏与反馈是代码机制。             | 三条演示确定性通过（见 §10）。                                     |
+| US-7 | 作为访客，我希望打开公网演示 WebUI，在沙箱仓库上观察循环与护栏事件，以便理解产品而无需本机安装。       | `MODE=demo` 默认 MockLLM；workspace 固定沙箱。                |
+
 
 ---
 
@@ -73,13 +75,15 @@
 
 支持工具（最低集）：
 
-| 工具 | 输入 | 行为 | 输出 |
-|------|------|------|------|
-| `read_file` | `path` | 读 workspace 内文件 | 内容或错误 |
-| `write_file` | `path`, `content` | 写/创建文件 | ok 或错误 |
-| `list_dir` | `path` | 列目录 | 条目列表 |
-| `run_shell` | `command`, 可选 `cwd` | 在围栏内执行 shell | stdout/stderr/exit_code |
-| `run_tests` | 可选 `args` | 运行配置的测试命令（默认 `pytest`） | 同 shell + 结构化反馈字段 |
+
+| 工具           | 输入                  | 行为                     | 输出                      |
+| ------------ | ------------------- | ---------------------- | ----------------------- |
+| `read_file`  | `path`              | 读 workspace 内文件        | 内容或错误                   |
+| `write_file` | `path`, `content`   | 写/创建文件                 | ok 或错误                  |
+| `list_dir`   | `path`              | 列目录                    | 条目列表                    |
+| `run_shell`  | `command`, 可选 `cwd` | 在围栏内执行 shell           | stdout/stderr/exit_code |
+| `run_tests`  | 可选 `args`           | 运行配置的测试命令（默认 `pytest`） | 同 shell + 结构化反馈字段       |
+
 
 - **边界：** 所有路径经 WorkspaceFence；`run_shell`/`run_tests` 的 cwd 不得逃出 root。
 - **错误：** 异常捕获为工具结果字符串/结构，回灌循环，不抛出到进程顶层（除非 harness 内部 bug）。
@@ -146,14 +150,16 @@
 
 **API（最低）：**
 
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| POST | `/api/sessions` | 创建会话/任务 |
-| GET | `/api/sessions/{id}/events` | SSE/轮询事件流 |
-| POST | `/api/sessions/{id}/hitl/{action_id}` | body: `{decision: approve\|reject}` |
-| GET | `/api/credentials/status` | `{configured: bool}` |
-| POST | `/api/credentials` | 录入/更新 key（body 不落日志） |
-| DELETE | `/api/credentials` | 清除 |
+
+| 方法     | 路径                                    | 说明                                 |
+| ------ | ------------------------------------- | ---------------------------------- |
+| POST   | `/api/sessions`                       | 创建会话/任务                            |
+| GET    | `/api/sessions/{id}/events`           | SSE/轮询事件流                          |
+| POST   | `/api/sessions/{id}/hitl/{action_id}` | body: `{decision: approve|reject}` |
+| GET    | `/api/credentials/status`             | `{configured: bool}`               |
+| POST   | `/api/credentials`                    | 录入/更新 key（body 不落日志）               |
+| DELETE | `/api/credentials`                    | 清除                                 |
+
 
 **WebUI：** 任务输入、事件时间线（含 guard_verdict / hitl_wait）、HITL 批准/拒绝按钮、凭据状态与录入表单（密码框）。  
 **CLI：** `safecode init-config`、`safecode cred set|status|clear`、`safecode run "task"`、`safecode serve`（启 Web）。
@@ -172,14 +178,16 @@
 
 ### 4.2 安全（凭据威胁模型）
 
-| 威胁 | 对策 |
-|------|------|
+
+| 威胁                   | 对策                                               |
+| -------------------- | ------------------------------------------------ |
 | key 进入 Git / 镜像 / 日志 | 禁止硬编码；`.gitignore`；日志脱敏；Dockerfile 无 `ENV` 写 key |
-| shell history 泄露 | 不通过 `export` 文档化传 key；交互隐藏录入 |
-| WebUI 回显 | 状态仅布尔；响应中间件不记录 body 中的 secret 字段 |
-| 演示误用 | `MODE=demo` 默认 MockLLM；真实 LLM 可选且 key 仅进程内 |
-| 路径逃逸 / 危险命令 | Fence + Guardrail + HITL（代码机制） |
-| 供应链 | 锁依赖版本；CI 跑测试 |
+| shell history 泄露     | 不通过 `export` 文档化传 key；交互隐藏录入                     |
+| WebUI 回显             | 状态仅布尔；响应中间件不记录 body 中的 secret 字段                 |
+| 演示误用                 | `MODE=demo` 默认 MockLLM；真实 LLM 可选且 key 仅进程内       |
+| 路径逃逸 / 危险命令          | Fence + Guardrail + HITL（代码机制）                   |
+| 供应链                  | 锁依赖版本；CI 跑测试                                     |
+
 
 ### 4.3 可用性
 
@@ -216,30 +224,34 @@ flowchart TB
   LLM --> Mock[MockLLM]
 ```
 
+
+
 ### 5.2 双模式
 
-| 维度 | local | demo |
-|------|-------|------|
-| Workspace | 用户指定本机目录 | 镜像内固定沙箱示例仓 |
-| LLM | OpenAI 兼容真实 API | 默认 MockLLM |
-| Key | OS 钥匙串 | 不进镜像；可选运行时注入 |
-| HITL | WebUI/CLI | 同状态机（可自动演示脚本注入决策） |
+
+| 维度        | local           | demo              |
+| --------- | --------------- | ----------------- |
+| Workspace | 用户指定本机目录        | 镜像内固定沙箱示例仓        |
+| LLM       | OpenAI 兼容真实 API | 默认 MockLLM        |
+| Key       | OS 钥匙串          | 不进镜像；可选运行时注入      |
+| HITL      | WebUI/CLI       | 同状态机（可自动演示脚本注入决策） |
+
 
 ### 5.3 数据流（工具调用）
 
-1. LLM 提出 Action  
-2. `WorkspaceFence.check` → 失败则 deny 回灌  
-3. `Guardrail.classify` → allow / ask / deny  
-4. ask → HITL；非 approved 则回灌且不执行  
-5. 执行工具；`run_tests` 经 TestFeedback 结构化  
-6. 结果回灌；继续或停机  
+1. LLM 提出 Action
+2. `WorkspaceFence.check` → 失败则 deny 回灌
+3. `Guardrail.classify` → allow / ask / deny
+4. ask → HITL；非 approved 则回灌且不执行
+5. 执行工具；`run_tests` 经 TestFeedback 结构化
+6. 结果回灌；继续或停机
 
 ### 5.4 外部依赖
 
 - LLM：`https://njusehub.info/v1`（OpenAI 兼容）  
 - OS 钥匙串 API（经 `keyring`）  
 - Docker（分发与演示）  
-- 云主机默认目标：Render（免费 Web Service）；若不可用则改 Fly.io，并在 README 注明实际 URL  
+- 云主机默认目标：Render（免费 Web Service）；若不可用则改 Fly.io，并在 README 注明实际 URL
 
 ### 5.5 实现边界（课程纪律）
 
@@ -324,10 +336,10 @@ MemoryRecord:
 
 ### 7.1 凭据生命周期
 
-1. 首次本地：`safecode cred set` 或 WebUI 表单隐藏录入。  
-2. 写入钥匙串 `safecode-harness` / `api_key`。  
-3. `status` 仅返回是否已配置。  
-4. `update` 覆盖；`clear` 删除。  
+1. 首次本地：`safecode cred set` 或 WebUI 表单隐藏录入。
+2. 写入钥匙串 `safecode-harness` / `api_key`。
+3. `status` 仅返回是否已配置。
+4. `update` 覆盖；`clear` 删除。
 5. 运行时仅 `OpenAICompatLLM` 内部 `get_key()`。
 
 ### 7.2 Docker 分发
@@ -346,16 +358,18 @@ MemoryRecord:
 
 ## 8. 技术选型与理由
 
-| 项 | 选择 | 理由 |
-|----|------|------|
-| 语言 | Python 3.11+ | 实现快、pytest/mock 友好、keyring/Docker 成熟，适配期末周期 |
-| Web | FastAPI + 静态前端 | 异步 SSE、OpenAPI、与 CLI 同进程简单 |
-| LLM | OpenAI 兼容 HTTP | 默认对接 `https://njusehub.info/v1`，易切换网关 |
-| 凭据 | keyring | 满足 OS 钥匙串硬性要求 |
-| 配置 | YAML | 声明式护栏与模式 |
-| 测试 | pytest | 一键 `pytest` / `make test` |
-| 分发 | Docker/OCI | 双模式与 CI 构建一致 |
-| 前端设计系统 | 轻量自研静态页 | 非营销站；功能优先；豁免 Open Design 重设计 |
+
+| 项      | 选择             | 理由                                          |
+| ------ | -------------- | ------------------------------------------- |
+| 语言     | Python 3.11+   | 实现快、pytest/mock 友好、keyring/Docker 成熟，适配期末周期 |
+| Web    | FastAPI + 静态前端 | 异步 SSE、OpenAPI、与 CLI 同进程简单                  |
+| LLM    | OpenAI 兼容 HTTP | 默认对接 `https://njusehub.info/v1`，易切换网关       |
+| 凭据     | keyring        | 满足 OS 钥匙串硬性要求                               |
+| 配置     | YAML           | 声明式护栏与模式                                    |
+| 测试     | pytest         | 一键 `pytest` / `make test`                   |
+| 分发     | Docker/OCI     | 双模式与 CI 构建一致                                |
+| 前端设计系统 | 轻量自研静态页        | 非营销站；功能优先；豁免 Open Design 重设计                |
+
 
 ---
 
@@ -363,12 +377,14 @@ MemoryRecord:
 
 ### 9.1 四类机制在本领域的答案
 
-| 类别 | 本项目定义 |
-|------|------------|
+
+| 类别          | 本项目定义                                                       |
+| ----------- | ----------------------------------------------------------- |
 | **动作 / 工具** | `read_file`、`write_file`、`list_dir`、`run_shell`、`run_tests` |
-| **客观反馈信号** | 测试命令的 exit_code + 截断日志（TestFeedback 代码解析），回灌驱动修正 |
-| **危险动作** | 围栏外路径；破坏性 shell；强制推送/硬重置；管道远程执行等 → deny 或 ask+HITL |
-| **记忆** | 文件 JSONL 存约定与决策；按最近/标签检索注入，不全量载入 |
+| **客观反馈信号**  | 测试命令的 exit_code + 截断日志（TestFeedback 代码解析），回灌驱动修正            |
+| **危险动作**    | 围栏外路径；破坏性 shell；强制推送/硬重置；管道远程执行等 → deny 或 ask+HITL          |
+| **记忆**      | 文件 JSONL 存约定与决策；按最近/标签检索注入，不全量载入                            |
+
 
 ### 9.2 主贡献维度：治理
 
@@ -392,24 +408,26 @@ MemoryRecord:
 
 ### 10.1 功能完成判定
 
-| 项 | 客观标准 |
-|----|----------|
-| 主循环 | MockLLM 脚本可跑完「读→改→测」路径并停机 |
-| 围栏 | 对 `../` 与 root 外绝对路径的单测全部 PASS |
-| 护栏 | 对 deny/ask/allow 样例集单测 PASS |
-| HITL | pending→approved 才执行；rejected/timeout 不执行 |
-| 反馈 | 失败 pytest 输出被结构化进下一条 message |
-| 凭据 | status 无明文；clear 后 LLM 调用鉴权失败或拒绝启动 |
-| 分发 | `docker build` 成功；`docker run` 可打开 WebUI |
-| CI | `.gitlab-ci.yml` 含 `unit-test` 且最近流水线 pass |
-| WebUI | 公网 URL 可访问演示界面 |
+
+| 项     | 客观标准                                       |
+| ----- | ------------------------------------------ |
+| 主循环   | MockLLM 脚本可跑完「读→改→测」路径并停机                  |
+| 围栏    | 对 `../` 与 root 外绝对路径的单测全部 PASS             |
+| 护栏    | 对 deny/ask/allow 样例集单测 PASS                |
+| HITL  | pending→approved 才执行；rejected/timeout 不执行  |
+| 反馈    | 失败 pytest 输出被结构化进下一条 message               |
+| 凭据    | status 无明文；clear 后 LLM 调用鉴权失败或拒绝启动         |
+| 分发    | `docker build` 成功；`docker run` 可打开 WebUI   |
+| CI    | `.gitlab-ci.yml` 含 `unit-test` 且最近流水线 pass |
+| WebUI | 公网 URL 可访问演示界面                             |
+
 
 ### 10.2 机制演示（必须提交）
 
 在 MockLLM、无网络下确定性复现：
 
-1. **治理拦截：** mock 提出危险 `run_shell` → deny 或未批准 → executor 未被调用。  
-2. **反馈闭环：** mock 先写坏代码 → `run_tests` 失败回灌 → 下一步为修复性 `write_file`。  
+1. **治理拦截：** mock 提出危险 `run_shell` → deny 或未批准 → executor 未被调用。
+2. **反馈闭环：** mock 先写坏代码 → `run_tests` 失败回灌 → 下一步为修复性 `write_file`。
 3. **重点维度：** HITL 全路径 `ask → pending → approved` 后执行；另测 `timeout`/`rejected` 不执行。
 
 形式：pytest 测试或 `make demo-mechanisms` 脚本。
@@ -423,14 +441,16 @@ MemoryRecord:
 
 ## 11. 风险与未决问题
 
-| 风险 | 影响 | 缓解 |
-|------|------|------|
-| Windows 符号链接/权限与 POSIX 差异 | 围栏逃逸检测不全 | 单测分平台；无法验证时 fail-closed deny |
-| njusehub 不可用 | 本地真实 LLM 不可用 | Mock 单测与 demo 不依赖网络；文档说明 |
-| 演示容器若误开宽壳 | 安全事故 | demo 强制沙箱 root + 只读部分路径；默认 mock |
-| HITL 超时过短/过长 | UX 差 | 配置化 timeout；SPEC 默认 300s |
-| 规则误杀合法命令 | 可用性下降 | ask 优先于 deny（除极端模式）；规则可配 |
-| 课程要求 GitLab CI 而学生常用 GitHub | 流程摩擦 | 提供 `.gitlab-ci.yml`；若用 GitHub 另附等价工作流说明（以课程提交 NJU Git 为准） |
+
+| 风险                          | 影响           | 缓解                                                        |
+| --------------------------- | ------------ | --------------------------------------------------------- |
+| Windows 符号链接/权限与 POSIX 差异   | 围栏逃逸检测不全     | 单测分平台；无法验证时 fail-closed deny                              |
+| njusehub 不可用                | 本地真实 LLM 不可用 | Mock 单测与 demo 不依赖网络；文档说明                                  |
+| 演示容器若误开宽壳                   | 安全事故         | demo 强制沙箱 root + 只读部分路径；默认 mock                           |
+| HITL 超时过短/过长                | UX 差         | 配置化 timeout；SPEC 默认 300s                                  |
+| 规则误杀合法命令                    | 可用性下降        | ask 优先于 deny（除极端模式）；规则可配                                  |
+| 课程要求 GitLab CI 而学生常用 GitHub | 流程摩擦         | 提供 `.gitlab-ci.yml`；若用 GitHub 另附等价工作流说明（以课程提交 NJU Git 为准） |
+
 
 **已决议（非未决）：** 产品场景 A；主贡献治理；Python 单体；双模式；Docker；钥匙串；HITL 档位为规则+状态机（不做会话级记住批准）；LLM 网关 `https://njusehub.info/v1`。
 
@@ -473,12 +493,14 @@ safecode.default.yaml
 
 ## 13. 文档关系
 
-| 文档 | 作用 |
-|------|------|
-| `SPEC.md` | 本规约（课程主交付） |
-| `docs/superpowers/specs/2026-08-05-safecode-harness-design.md` | brainstorming 设计副本 |
-| `PLAN.md` | 实现任务分解（writing-plans） |
-| `SPEC_PROCESS.md` | 规约过程与冷启动证据 |
-| `AGENT_LOG.md` | 实现期过程日志（实现阶段维护） |
+
+| 文档                                                             | 作用                    |
+| -------------------------------------------------------------- | --------------------- |
+| `SPEC.md`                                                      | 本规约（课程主交付）            |
+| `docs/superpowers/specs/2026-08-05-safecode-harness-design.md` | brainstorming 设计副本    |
+| `PLAN.md`                                                      | 实现任务分解（writing-plans） |
+| `SPEC_PROCESS.md`                                              | 规约过程与冷启动证据            |
+| `AGENT_LOG.md`                                                 | 实现期过程日志（实现阶段维护）       |
+
 
 **门禁：** SPEC + PLAN 完成并经「陌生智能体」冷启动验证修订前，禁止编写 harness 实现代码。

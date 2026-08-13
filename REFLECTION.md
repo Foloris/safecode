@@ -6,9 +6,9 @@
 
 ## 1. 项目与我的角色
 
-我选择 A 类 Coding Agent Harness，是因为课程命题「Agent = LLM + Harness」比再做一个业务应用更贴合 AI4SE：真正要交的不是提示词，而是可单测的循环、工具、治理与反馈。产品叙事定为「本地安全 coding 助手」——让人敢在指定 workspace 里把 agent 放开跑——因此主贡献锁定为**治理**：WorkspaceFence、Guardrail、HITL，而不是六个维度平均用力。
+我选择 A 类 Coding Agent Harness，是因为课程命题「Agent = LLM + Harness」比再做一个业务应用更贴合 AI4SE：真正要交的不是提示词，而是可单测的循环、工具、治理与反馈。产品叙事定为「本地安全 coding 助手」——让人敢在指定 workspace 里把 agent 放开跑——因此主贡献锁定为**治理**：WorkspaceFence、Guardrail、HITL。
 
-开发上我以 Cursor Agent + Superpowers 为主干，冷启动用异种智能体（过程记录为 Claude Code）仅凭 SPEC/PLAN 试跑；自己同时承担 PM、评审与最终责任人。时间主要花在：规约阶段的场景与主角抉择、冷启动修订、治理与 MockLLM 红绿、以及后期 WebUI/演示体验与 Windows 现实问题（路径叠层、shell 编码）。这与课程目标一致：训练的是「做什么」和「做对了吗」的判断力，而不是把作业外包给模型。
+开发上我以 Cursor Agent + Superpowers 为主干，冷启动用Claude Code仅凭 SPEC/PLAN 试跑；自己同时承担 PM、评审与最终责任人。时间主要花在：规约阶段的场景与主角抉择、冷启动修订、治理与 MockLLM 红绿、以及后期 WebUI/演示体验与 Windows 现实问题（路径叠层、shell 编码）。这与课程目标一致：训练的是「做什么」和「做对了吗」的判断力，而不是把作业外包给模型。
 
 ## 2. Superpowers：哪些有用，哪些偏形式
 
@@ -66,4 +66,3 @@
 它假设：规约可写清、task 可切细、评审可跟上、异种冷启动能代替同侪压力。在本项目里，前半基本成立——没有 brainstorming + PLAN，我很难把「治理深」落到可 mock 的状态机。后半在「个人 + 截止日期」下，两阶段评审与 PR 纪律容易被压缩；冷启动很有用，但仍替代不了真人挑刺产品叙事。
 
 Superpowers 守住了 TDD 与计划骨架，但**不能自动保证**你选对主贡献，也**不能替你**判断 WebUI 是否真能讲清治理故事。工程师的价值仍在：决定做什么、机制落在代码还是提示词、以及演示失败时用工程手段修（路径归一化、编码、HITL 弹框、缺参回灌），而不是怪模型「不听话」。
-

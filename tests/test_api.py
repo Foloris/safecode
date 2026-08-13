@@ -96,7 +96,9 @@ def test_workspace_list_and_shell(tmp_path):
     assert "ok" in shell.json()["output"] or "exit_code" in shell.json()["output"]
 
 
-def test_credentials_status(tmp_path):
+def test_credentials_status(tmp_path, monkeypatch):
+    monkeypatch.delenv("SAFECODE_API_KEY", raising=False)
+    monkeypatch.delenv("SAFECODE_USE_KEYRING", raising=False)
     keyring.set_keyring(MemoryKeyring())
     client = TestClient(create_app(_demo_config(tmp_path)))
     token = _register(client)["token"]
@@ -105,17 +107,19 @@ def test_credentials_status(tmp_path):
     assert r.json() == {"configured": False}
 
 
-def test_auth_required_for_sessions(tmp_path):
+def test_guest_demo_without_token(tmp_path):
+    """No Bearer token → shared demo guest (login screen removed for demos)."""
     keyring.set_keyring(MemoryKeyring())
     client = TestClient(create_app(_demo_config(tmp_path)))
-    assert client.get("/api/sessions").status_code == 401
-    assert (
-        client.post(
-            "/api/sessions",
-            json={"task": "x", "workspace": str(tmp_path), "use_real_llm": False},
-        ).status_code
-        == 401
+    listed = client.get("/api/sessions")
+    assert listed.status_code == 200
+    assert listed.json()["sessions"] == []
+    created = client.post(
+        "/api/sessions",
+        json={"task": "x", "workspace": str(tmp_path), "use_real_llm": False},
     )
+    assert created.status_code == 200
+    assert "id" in created.json()
 
 
 def test_list_sessions(tmp_path):
@@ -296,15 +300,15 @@ def test_llm_defaults_endpoint(tmp_path):
     cfg.llm.model = "deepseek-v4-flash"
     cfg.llm.base_url = "https://njusehub.info/v1"
     client = TestClient(create_app(cfg))
-    assert client.get("/api/llm/defaults").status_code == 401
-    token = _register(client)["token"]
-    r = client.get("/api/llm/defaults", headers=_headers(token))
+    r = client.get("/api/llm/defaults")
     assert r.status_code == 200
     assert r.json()["model"] == "deepseek-v4-flash"
     assert "njusehub" in r.json()["base_url"]
 
 
-def test_real_llm_requires_key(tmp_path):
+def test_real_llm_requires_key(tmp_path, monkeypatch):
+    monkeypatch.delenv("SAFECODE_API_KEY", raising=False)
+    monkeypatch.delenv("SAFECODE_USE_KEYRING", raising=False)
     keyring.set_keyring(MemoryKeyring())
     client = TestClient(create_app(_demo_config(tmp_path)))
     token = _register(client)["token"]

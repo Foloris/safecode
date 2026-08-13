@@ -7,38 +7,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=20260813e" />
+  <link rel="stylesheet" href="/static/styles.css?v=20260813g" />
 </head>
-<body class="auth-pending">
-  <div id="auth-gate" class="auth-gate">
-    <div class="auth-card">
-      <div class="auth-brand">
-        <span class="brand-mark">S</span>
-        <div>
-          <strong>SafeCode</strong>
-          <p>登录后才能读取凭据与历史任务</p>
-        </div>
-      </div>
-      <div class="auth-tabs" role="tablist">
-        <button type="button" class="auth-tab is-active" data-auth-mode="login">登录</button>
-        <button type="button" class="auth-tab" data-auth-mode="register">注册</button>
-      </div>
-      <form id="auth-form" class="auth-form">
-        <label>
-          用户名
-          <input id="auth-username" name="username" autocomplete="username" required minlength="3" maxlength="32" />
-        </label>
-        <label>
-          密码
-          <input id="auth-password" name="password" type="password" autocomplete="current-password" required minlength="4" />
-        </label>
-        <p id="auth-error" class="auth-error" role="alert"></p>
-        <button type="submit" id="auth-submit">登录</button>
-      </form>
-    </div>
-  </div>
-
-  <div class="app is-locked" id="app-shell" hidden>
+<body>
+  <div class="app" id="app-shell">
     <aside class="sidebar">
       <div class="sidebar-top">
         <div class="brand">
@@ -51,14 +23,13 @@
         <button id="new-task-btn" class="new-task-btn" type="button">＋ 新建任务</button>
       </div>
       <div class="session-list" id="session-list">
-        <p class="sidebar-empty">请先登录后查看历史。</p>
+        <p class="sidebar-empty">加载历史…</p>
       </div>
       <div class="sidebar-foot">
         <div class="account-row">
-          <p id="account-label" class="account-label">未登录</p>
-          <button type="button" id="logout-btn" class="logout-btn" hidden>退出</button>
+          <p id="account-label" class="account-label">演示模式</p>
         </div>
-        <p id="cred-status" class="cred-mini">登录后检查凭据</p>
+        <p id="cred-status" class="cred-mini">检查凭据…</p>
       </div>
     </aside>
 
@@ -242,6 +213,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=20260813e"></script>
+  <script src="/static/app.js?v=20260813g"></script>
 </body>
 </html>

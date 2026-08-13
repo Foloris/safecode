@@ -9,7 +9,7 @@ SafeCode 是一门 AI4SE 课程的 **A 类 Coding Agent Harness** 实现。核�
 - **主循环**：规划 → 调工具 → 观察结果 → 继续，直到完成或被取消
 - **治理**：WorkspaceFence（不出界）、Guardrail（规则拦截）、HITL（危险操作需人工批准）
 - **反馈**：测试/工具结果回灌对话，支持追问与重新输出
-- **账号与持久化**：本地注册/登录后，按用户保存完整任务轨迹；支持删除单条历史
+- **持久化**：打开即可用（共享演示账号），任务轨迹落库；支持删除单条历史
 - **双模式**：`local` 对本机仓库；`demo` 用沙箱 + MockLLM，方便演示与单测
 
 机制均可在**移除真实 LLM** 的情况下用 MockLLM 做确定性测试。
@@ -34,8 +34,7 @@ safecode cred clear
 # 启动 WebUI + API（默认读 safecode.default.yaml，MODE=demo）
 safecode serve --host 127.0.0.1 --port 8000
 
-# 浏览器打开 http://127.0.0.1:8000
-# 首次使用需注册或登录（内置演示账号 demo / demo1234）
+# 浏览器打开 http://127.0.0.1:8000（无需登录）
 ```
 
 一键测试：
@@ -82,15 +81,15 @@ Dockerfile / .gitlab-ci.yml
 - 禁止把 key 写入 Git、镜像层或日志。
 - 工具调用前经 WorkspaceFence → Guardrail →（必要时）HITL；`deny` / 未批准绝不执行。
 - 演示模式默认 MockLLM，沙箱仅限 `examples/sandbox_repo`。
-- 任务记录按账号隔离，持久化在本地 SQLite（默认 `~/.safecode/harness.db`，可用 `SAFECODE_DATA_DIR` 覆盖）。
+- 演示 WebUI 无登录门；API 无 token 时落在内置 `demo` 用户。完整轨迹持久化在本地 SQLite（默认 `~/.safecode/harness.db`，可用 `SAFECODE_DATA_DIR` 覆盖）。注册/登录 API 仍保留，便于本地多用户实验。
 
 ## 线上部署（公网 WebUI）
 
-**在线演示：** https://safecode-ggci.onrender.com/
+**在线演示：** [https://safecode-ggci.onrender.com/](https://safecode-ggci.onrender.com/)
 
-源码镜像：https://github.com/Foloris/safecode
+源码镜像：[https://github.com/Foloris/safecode](https://github.com/Foloris/safecode)
 
-登录后可使用（演示账号：`demo` / `demo1234`）。免费实例闲置会休眠，首次打开可能需等待约 1 分钟。
+打开即可用，无需登录。免费实例闲置会休眠，首次打开可能需等待约 1 分钟。
 
 部署方式：GitHub + Render 云端 Docker 构建（`MODE=demo`，Port `8000`）。本机同步：
 

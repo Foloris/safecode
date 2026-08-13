@@ -13,8 +13,7 @@ let revealQueue = [];
 let revealing = false;
 let activeTocTurn = null;
 let authToken = localStorage.getItem("safecode_token") || "";
-let authUsername = localStorage.getItem("safecode_username") || "";
-let authMode = "login";
+let authUsername = localStorage.getItem("safecode_username") || "demo";
 
 const POLL_MS = 200;
 const STEP_REVEAL_MS = 260;
@@ -46,7 +45,7 @@ function sleep(ms) {
 
 function setAuthSession(token, username) {
   authToken = token || "";
-  authUsername = username || "";
+  authUsername = username || "demo";
   if (authToken) {
     localStorage.setItem("safecode_token", authToken);
     localStorage.setItem("safecode_username", authUsername);
@@ -56,101 +55,50 @@ function setAuthSession(token, username) {
   }
 }
 
-function showAuthGate(message) {
-  const gate = document.getElementById("auth-gate");
-  const shell = document.getElementById("app-shell");
-  document.body.classList.add("auth-pending");
-  if (gate) gate.hidden = false;
-  if (shell) {
-    shell.hidden = true;
-    shell.classList.add("is-locked");
-  }
-  const err = document.getElementById("auth-error");
-  if (err) err.textContent = message || "";
-  const logoutBtn = document.getElementById("logout-btn");
-  if (logoutBtn) logoutBtn.hidden = true;
-  const account = document.getElementById("account-label");
-  if (account) account.textContent = "未登录";
-  const credMini = document.getElementById("cred-status");
-  if (credMini) credMini.textContent = "登录后检查凭据";
-  const list = document.getElementById("session-list");
-  if (list && !authToken) {
-    list.innerHTML = '<p class="sidebar-empty">请先登录后查看历史。</p>';
-  }
-}
-
-function hideAuthGate() {
-  const gate = document.getElementById("auth-gate");
-  const shell = document.getElementById("app-shell");
+function enterAppShell() {
   document.body.classList.remove("auth-pending");
+  const gate = document.getElementById("auth-gate");
   if (gate) gate.hidden = true;
+  const shell = document.getElementById("app-shell");
   if (shell) {
     shell.hidden = false;
     shell.classList.remove("is-locked");
   }
-  const logoutBtn = document.getElementById("logout-btn");
-  if (logoutBtn) logoutBtn.hidden = !authToken;
   const account = document.getElementById("account-label");
-  if (account) account.textContent = authUsername ? `@${authUsername}` : "已登录";
+  if (account) account.textContent = "演示模式";
 }
 
 async function apiFetch(url, options = {}) {
-  if (!authToken) {
-    showAuthGate("请先登录");
-    throw new Error("未登录");
-  }
   const opts = { ...options };
   const headers = new Headers(opts.headers || {});
-  headers.set("Authorization", `Bearer ${authToken}`);
+  if (authToken) headers.set("Authorization", `Bearer ${authToken}`);
   if (opts.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
   opts.headers = headers;
-  const r = await fetch(url, opts);
-  if (r.status === 401) {
-    setAuthSession("", "");
-    showAuthGate("请先登录");
-    throw new Error("未登录或令牌无效");
-  }
-  return r;
+  return fetch(url, opts);
 }
 
-function setAuthMode(mode) {
-  authMode = mode === "register" ? "register" : "login";
-  document.querySelectorAll(".auth-tab").forEach((tab) => {
-    tab.classList.toggle("is-active", tab.getAttribute("data-auth-mode") === authMode);
-  });
-  const submit = document.getElementById("auth-submit");
-  if (submit) submit.textContent = authMode === "register" ? "注册并登录" : "登录";
-  const pwd = document.getElementById("auth-password");
-  if (pwd) {
-    pwd.autocomplete = authMode === "register" ? "new-password" : "current-password";
-  }
-  const err = document.getElementById("auth-error");
-  if (err) err.textContent = "";
-}
-
-async function bootstrapAuth() {
-  if (!authToken) {
-    showAuthGate();
-    return false;
-  }
+async function refreshCredStatus() {
+  const statusEl = document.getElementById("cred-status");
+  const mainEl = document.getElementById("cred-status-main");
   try {
-    const r = await apiFetch("/api/auth/me");
+    const r = await apiFetch("/api/credentials/status");
     if (!r.ok) {
-      setAuthSession("", "");
-      showAuthGate("登录已过期，请重新登录");
-      return false;
+      const msg = "未配置 API Key";
+      if (statusEl) statusEl.textContent = msg;
+      if (mainEl) mainEl.textContent = "状态：" + msg;
+      return;
     }
-    const me = await r.json();
-    authUsername = me.username || authUsername;
-    localStorage.setItem("safecode_username", authUsername);
-    hideAuthGate();
-    return true;
+    const data = await r.json();
+    const text = data.configured ? "凭据已配置" : "未配置 API Key";
+    if (statusEl) statusEl.textContent = text;
+    if (mainEl) mainEl.textContent = "状态：" + text;
   } catch (err) {
-    setAuthSession("", "");
-    showAuthGate("请先登录");
-    return false;
+    const msg = "未配置 API Key";
+    if (statusEl) statusEl.textContent = msg;
+    if (mainEl) mainEl.textContent = "状态：" + msg;
+    console.error("refreshCredStatus failed:", err);
   }
 }
 
@@ -176,35 +124,6 @@ function setPhase(text, busy) {
   const el = document.getElementById("live-phase");
   el.textContent = text;
   el.classList.toggle("is-busy", !!busy);
-}
-
-async function refreshCredStatus() {
-  const statusEl = document.getElementById("cred-status");
-  const mainEl = document.getElementById("cred-status-main");
-  if (!authToken) {
-    const msg = "登录后检查凭据";
-    statusEl.textContent = msg;
-    mainEl.textContent = "状态：" + msg;
-    return;
-  }
-  try {
-    const r = await apiFetch("/api/credentials/status");
-    if (!r.ok) {
-      const msg = "未配置 API Key";
-      statusEl.textContent = msg;
-      mainEl.textContent = "状态：" + msg;
-      return;
-    }
-    const data = await r.json();
-    const text = data.configured ? "凭据已配置" : "未配置 API Key";
-    statusEl.textContent = text;
-    mainEl.textContent = "状态：" + text;
-  } catch (err) {
-    const msg = "未配置 API Key";
-    statusEl.textContent = msg;
-    mainEl.textContent = "状态：" + msg;
-    console.error("refreshCredStatus failed:", err);
-  }
 }
 
 async function loadLlmDefaults() {
@@ -2134,76 +2053,16 @@ document.getElementById("term-form").addEventListener("submit", async (e) => {
   if (toolsSheetMode === "files") refreshWorkspace();
 });
 
-document.querySelectorAll(".auth-tab").forEach((tab) => {
-  tab.addEventListener("click", () => {
-    setAuthMode(tab.getAttribute("data-auth-mode"));
-  });
-});
-
-document.getElementById("auth-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const errEl = document.getElementById("auth-error");
-  errEl.textContent = "";
-  const username = document.getElementById("auth-username").value.trim();
-  const password = document.getElementById("auth-password").value;
-  const path = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
-  try {
-    const r = await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      const detail = data.detail;
-      const msg = Array.isArray(detail)
-        ? detail.map((d) => d.msg || JSON.stringify(d)).join("; ")
-        : detail || `HTTP ${r.status}`;
-      throw new Error(msg);
-    }
-    setAuthSession(data.token, data.username || username);
-    document.getElementById("auth-password").value = "";
-    hideAuthGate();
-    await refreshCredStatus();
-    await loadLlmDefaults();
-    await refreshSessionList();
-    startSessionListRefresh();
-  } catch (err) {
-    errEl.textContent = String(err.message || err);
-  }
-});
-
-document.getElementById("logout-btn").addEventListener("click", async () => {
-  try {
-    await apiFetch("/api/auth/logout", { method: "POST" });
-  } catch (_) {
-    /* ignore */
-  }
-  stopEventStream();
-  stopSessionListRefresh();
-  setAuthSession("", "");
-  sessionCatalog = [];
-  currentSession = null;
-  resetTraceState();
-  document.getElementById("main-title").textContent = "新任务";
-  document.getElementById("session-id").textContent = "";
-  document.getElementById("trace").className = "trace-empty";
-  document.getElementById("trace").textContent =
-    "登录后在底部输入任务；运行中可暂停，完成后可重新输出。";
-  showAuthGate();
-});
-
 (async function boot() {
-  setAuthMode("login");
+  // Clear stale login tokens; API falls back to the shared demo guest.
+  setAuthSession("", "demo");
+  enterAppShell();
   setTocOpen(false);
   renderQuestionToc();
-  // Always paint the login gate first; only then load API/history.
-  if (!authToken) {
-    showAuthGate();
-    return;
+  const empty = document.getElementById("trace");
+  if (empty && empty.classList.contains("trace-empty")) {
+    empty.textContent = "在底部输入任务开始；运行中可暂停，完成后可重新输出。";
   }
-  const ok = await bootstrapAuth();
-  if (!ok) return;
   await refreshCredStatus();
   await loadLlmDefaults();
   await refreshSessionList();
