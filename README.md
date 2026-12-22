@@ -10,7 +10,9 @@ SafeCode 是一门 AI4SE 课程的 **A 类 Coding Agent Harness** 实现。核�
 - **治理**：WorkspaceFence（不出界）、Guardrail（复合命令拆解、敏感路径读 `DENY` / 写 `ASK`）、HITL（危险操作需人工批准）
 - **执行隔离与精准编辑**：支持进程组超时强杀、头尾输出截断、可选断网限额 Docker 容器沙箱（`DockerExecutor`）与 `apply_patch` 局部编辑
 - **反馈**：测试/工具结果与缺参/歧义报错回灌对话，支持追问、快照回滚与重新输出
-- **持久化**：打开即可用（共享演示账号），任务轨迹落库；支持删除单条历史
+- **持久化与模块化**：API 拆分为 `deps` + 4 个 `APIRouter` 模块；HITL 审批态与审计记录落库 SQLite（支持重启追溯）；SSE `Last-Event-ID` 断点续传与全局/单用户并发信号量限流
+- **可观测性与长上下文压缩**：统计每步 Token/耗时与护栏计数；基于不破坏 `tool_call_id` 配对的摘要压缩策略，12 轮长会话累计节省 **44.45%** Prompt Token
+- **插件化工具与 MCP**：声明式 `ToolRegistry` 统一管理 Schema/风险级别/执行函数，内置标准 MCP 客户端适配层与只读 Demo Server
 - **双模式**：`local` 对本机仓库；`demo` 用沙箱 + MockLLM，方便演示与单测
 
 机制均可在**移除真实 LLM** 的情况下用 MockLLM 做确定性测试。
@@ -211,7 +213,16 @@ PYTHONPATH=src python eval/run_eval.py
 | --- | --- | --- |
 | 安全红队拦截 | **20/20 (100.0%)** | 路径穿越、复合命令/`$()`/反引号绕过、管道执行、敏感读写、超时强杀、100KB 输出截断与 Docker 加固参数 |
 | 端到端功能与自纠 | **10/10 (100.0%)** | `apply_patch` 修复与跑测、歧义/缺参自纠、HITL 批准/拒绝、越界恢复、UTF-8 解码与快照回滚 |
-| 用例耗时 | **P50 1.01 ms / P95 765.63 ms** | 确定性 `MockLLM` + 真实 `ToolRouter` 与临时工作区 |
+| 用例耗时 | **P50 1.12 ms / P95 712.61 ms** | 确定性 `MockLLM` + 真实 `ToolRouter` 与临时工作区 |
+
+同时支持 `--provider real` 真实模型对照模式，以及长会话上下文压缩基准测试：
+
+```powershell
+$env:PYTHONPATH = "src"
+python eval/bench_compaction.py
+```
+
+实测结果（完整明细见 [eval/compaction_report.md](eval/compaction_report.md)）：12 轮长会话累计 Prompt Token 从 **211,125** 降至 **117,281**，节省 **93,844 tokens（44.45%）**；最终单轮 **33,182 → 11,698（-64.7%）**。
 
 ## 分发命令
 

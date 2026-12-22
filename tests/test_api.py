@@ -417,6 +417,179 @@ def test_hitl_endpoint_accepts_approve(tmp_path):
     assert r.json()["status"] == "approved"
 
 
+def _hitl_config(tmp_path) -> AppConfig:
+    return AppConfig(
+        mode="demo",
+        workspace=str(tmp_path),
+        data_dir=str(tmp_path / "safecode-data"),
+        llm=LLMConfig(provider="mock"),
+        hitl=HITLConfig(timeout_sec=5.0),
+        guardrails=GuardConfig(deny_patterns=[], ask_patterns=[r"rm\s+-rf"]),
+        max_steps=5,
+    )
+
+
+def _hitl_records(client: TestClient, sid: str, headers: dict) -> list[dict]:
+    r = client.get(f"/api/sessions/{sid}/hitl", headers=headers)
+    assert r.status_code == 200, r.text
+    return r.json()["decisions"]
+
+
+def _wait_hitl_record(
+    client: TestClient,
+    sid: str,
+    action_id: str,
+    headers: dict,
+    timeout: float = 3.0,
+) -> dict:
+    deadline = time.time() + timeout
+    records: list[dict] = []
+    while time.time() < deadline:
+        records = _hitl_records(client, sid, headers)
+        for rec in records:
+            if rec["action_id"] == action_id:
+                return rec
+        time.sleep(0.03)
+    raise AssertionError(f"hitl record {action_id} not found: {records}")
+
+
+def _start_hitl_session(client: TestClient, app, headers: dict, tmp_path, action_id="h1") -> str:
+    from safecode_harness.llm.mock import MockLLM
+    from safecode_harness.llm.port import FinalText, ToolCall
+    from safecode_harness.models import Action
+
+    created = client.post(
+        "/api/sessions",
+        headers=headers,
+        json={"task": "clean build", "workspace": str(tmp_path)},
+    )
+    assert created.status_code == 200, created.text
+    sid = created.json()["id"]
+    runtime = app.state.sessions[sid]
+    runtime.loop.llm = MockLLM(
+        [
+            ToolCall(Action(action_id, "run_shell", {"command": "rm -rf build"})),
+            FinalText("cleaned"),
+        ]
+    )
+    return sid
+
+
+def test_hitl_decision_persisted_and_listed(tmp_path):
+    keyring.set_keyring(MemoryKeyring())
+    app = create_app(_hitl_config(tmp_path))
+    with TestClient(app) as client:
+        token = _register(client)["token"]
+        h = _headers(token)
+        sid = _start_hitl_session(client, app, h, tmp_path)
+
+        data = _wait_status(client, sid, {"waiting_hitl"}, headers=h)
+        assert data["status"] == "waiting_hitl"
+
+        pending = _wait_hitl_record(client, sid, "h1", h)
+        assert pending["tool"] == "run_shell"
+        assert pending["args"] == {"command": "rm -rf build"}
+        assert pending["status"] == "pending"
+        assert pending["decided_by"] == ""
+        assert pending["decided_at"] is None
+
+        r = client.post(
+            f"/api/sessions/{sid}/hitl/h1",
+            headers=h,
+            json={"decision": "approve"},
+        )
+        assert r.status_code == 200
+        assert r.json()["status"] == "approved"
+
+        data = _wait_status(client, sid, {"done", "failed"}, headers=h, timeout=5.0)
+        assert data["status"] == "done"
+
+        records = _hitl_records(client, sid, h)
+        assert len(records) == 1
+        rec = records[0]
+        assert rec["action_id"] == "h1"
+        assert rec["status"] == "approved"
+        assert rec["decided_by"] == "alice"
+        assert rec["decided_at"]
+
+
+def test_hitl_pending_and_timeout_persisted(tmp_path):
+    keyring.set_keyring(MemoryKeyring())
+    cfg = _hitl_config(tmp_path)
+    cfg.hitl = HITLConfig(timeout_sec=0.25)
+    app = create_app(cfg)
+    with TestClient(app) as client:
+        token = _register(client)["token"]
+        h = _headers(token)
+        sid = _start_hitl_session(client, app, h, tmp_path, action_id="t1")
+
+        data = _wait_status(client, sid, {"done", "failed"}, headers=h, timeout=5.0)
+        assert data["status"] == "done"
+
+        rec = _wait_hitl_record(client, sid, "t1", h)
+        assert rec["status"] == "timeout"
+        assert rec["decided_by"] == ""
+        assert rec["decided_at"]
+
+
+def test_hitl_audit_survives_restart(tmp_path):
+    keyring.set_keyring(MemoryKeyring())
+    cfg = _hitl_config(tmp_path)
+    app1 = create_app(cfg)
+    with TestClient(app1) as client:
+        token = _register(client)["token"]
+        h = _headers(token)
+        sid = _start_hitl_session(client, app1, h, tmp_path)
+        _wait_status(client, sid, {"waiting_hitl"}, headers=h)
+        _wait_hitl_record(client, sid, "h1", h)
+        r = client.post(
+            f"/api/sessions/{sid}/hitl/h1",
+            headers=h,
+            json={"decision": "reject"},
+        )
+        assert r.status_code == 200
+        assert r.json()["status"] == "rejected"
+        _wait_status(client, sid, {"done", "failed"}, headers=h, timeout=5.0)
+
+    # Simulate a service restart against the same data_dir.
+    app2 = create_app(cfg)
+    with TestClient(app2) as client2:
+        login = client2.post(
+            "/api/auth/login",
+            json={"username": "alice", "password": "pass1234"},
+        )
+        assert login.status_code == 200
+        h2 = _headers(login.json()["token"])
+        records = _hitl_records(client2, sid, h2)
+        assert len(records) == 1
+        rec = records[0]
+        assert rec["action_id"] == "h1"
+        assert rec["status"] == "rejected"
+        assert rec["decided_by"] == "alice"
+        assert rec["decided_at"]
+
+
+def test_api_app_module_split():
+    from safecode_harness.api import app as app_mod
+    from safecode_harness.api.deps import _parse_bearer
+
+    api_dir = Path(app_mod.__file__).resolve().parent
+    app_lines = len(Path(app_mod.__file__).read_text(encoding="utf-8").splitlines())
+    assert app_lines < 200
+    for name in (
+        "deps.py",
+        "routes_auth.py",
+        "routes_sessions.py",
+        "routes_hitl.py",
+        "routes_workspace.py",
+    ):
+        path = api_dir / name
+        assert path.exists(), name
+        assert len(path.read_text(encoding="utf-8").splitlines()) > 0
+    assert _parse_bearer("Bearer abc") == "abc"
+    assert _parse_bearer("Basic abc") is None
+
+
 class SlowMockLLM:
     def __init__(self, delay_sec: float = 0.05) -> None:
         self._delay = delay_sec

@@ -9,11 +9,13 @@ from safecode_harness.models import Action
 @dataclass
 class FinalText:
     content: str
+    usage: dict[str, int] | None = None
 
 
 @dataclass
 class ToolCall:
     action: Action
+    usage: dict[str, int] | None = None
 
 
 LLMResult = FinalText | ToolCall

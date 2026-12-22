@@ -28,6 +28,13 @@ class GuardConfig:
 
 
 @dataclass
+class MCPConfig:
+    enabled: bool = False
+    server_command: list[str] = field(default_factory=list)
+    read_only: bool = True
+
+
+@dataclass
 class ExecutionConfig:
     backend: str = "host"  # "host" | "docker"
     timeout_sec: float = 30.0
@@ -46,6 +53,9 @@ class AppConfig:
     hitl: HITLConfig = field(default_factory=HITLConfig)
     guardrails: GuardConfig = field(default_factory=GuardConfig)
     execution: ExecutionConfig = field(default_factory=ExecutionConfig)
+    mcp: MCPConfig = field(default_factory=MCPConfig)
+    max_concurrent_runs: int = 4
+    max_concurrent_per_user: int = 2
     test_command: str = "pytest -q"
     max_steps: int = 0  # 0 = unlimited
 
@@ -64,6 +74,15 @@ def load_config(path: str | Path | None = None) -> AppConfig:
     hitl_raw = data.get("hitl") or {}
     guard_raw = data.get("guardrails") or {}
     exec_raw = data.get("execution") or {}
+    mcp_raw = data.get("mcp") or {}
+    conc_raw = data.get("concurrency") or {}
+    raw_cmd = mcp_raw.get("command") or mcp_raw.get("server_command") or []
+    if isinstance(raw_cmd, str):
+        mcp_command = raw_cmd.split()
+    elif isinstance(raw_cmd, list):
+        mcp_command = [str(part) for part in raw_cmd]
+    else:
+        mcp_command = []
 
     cfg = AppConfig(
         mode=str(data.get("mode", "local")),
@@ -87,6 +106,35 @@ def load_config(path: str | Path | None = None) -> AppConfig:
             docker_image=str(exec_raw.get("docker_image", "python:3.12-slim")),
             docker_memory=str(exec_raw.get("docker_memory", "512m")),
             docker_cpus=str(exec_raw.get("docker_cpus", "1.0")),
+        ),
+        mcp=MCPConfig(
+            enabled=bool(mcp_raw.get("enabled", False)),
+            server_command=mcp_command,
+            read_only=bool(mcp_raw.get("read_only", True)),
+        ),
+        max_concurrent_runs=max(
+            1,
+            int(
+                conc_raw.get(
+                    "max_global",
+                    conc_raw.get(
+                        "max_concurrent_runs",
+                        data.get("max_concurrent_runs", 4),
+                    ),
+                )
+            ),
+        ),
+        max_concurrent_per_user=max(
+            1,
+            int(
+                conc_raw.get(
+                    "max_per_user",
+                    conc_raw.get(
+                        "max_concurrent_per_user",
+                        data.get("max_concurrent_per_user", 2),
+                    ),
+                )
+            ),
         ),
         test_command=str(data.get("test_command", "pytest -q")),
         max_steps=int(data.get("max_steps", 0)),

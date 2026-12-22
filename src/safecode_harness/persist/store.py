@@ -119,9 +119,22 @@ class PersistStore:
                     content_json TEXT NOT NULL,
                     PRIMARY KEY (session_id, idx)
                 );
+                CREATE TABLE IF NOT EXISTS hitl_decisions (
+                    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+                    action_id TEXT NOT NULL,
+                    tool TEXT NOT NULL,
+                    args_json TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    decided_by TEXT NOT NULL DEFAULT '',
+                    created_at TEXT NOT NULL,
+                    decided_at TEXT,
+                    PRIMARY KEY (session_id, action_id)
+                );
                 CREATE INDEX IF NOT EXISTS idx_sessions_user
                     ON sessions(user_id, created_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_tokens_user ON tokens(user_id);
+                CREATE INDEX IF NOT EXISTS idx_hitl_session
+                    ON hitl_decisions(session_id, created_at);
                 """
             )
 
@@ -383,6 +396,101 @@ class PersistStore:
         ]
         messages = [json.loads(r["content_json"]) for r in msg_rows]
         return SessionBundle(session=session, events=events, messages=messages)
+
+    def record_hitl_pending(
+        self,
+        session_id: str,
+        action_id: str,
+        tool: str,
+        args: dict[str, Any] | None = None,
+        created_at: str | None = None,
+    ) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO hitl_decisions "
+                "(session_id, action_id, tool, args_json, status, decided_by, created_at, decided_at) "
+                "VALUES (?, ?, ?, ?, ?, '', ?, NULL) "
+                "ON CONFLICT(session_id, action_id) DO UPDATE SET "
+                "tool=excluded.tool, args_json=excluded.args_json, status=excluded.status, "
+                "decided_by='', created_at=excluded.created_at, decided_at=NULL",
+                (
+                    session_id,
+                    action_id,
+                    tool or "",
+                    json.dumps(args or {}, ensure_ascii=False),
+                    "pending",
+                    created_at or _iso(),
+                ),
+            )
+
+    def update_hitl_decision(
+        self,
+        session_id: str,
+        action_id: str,
+        status: str,
+        decided_by: str = "",
+        decided_at: str | None = None,
+    ) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE hitl_decisions SET status = ?, decided_by = ?, decided_at = ? "
+                "WHERE session_id = ? AND action_id = ?",
+                (
+                    status,
+                    decided_by or "",
+                    decided_at or _iso(),
+                    session_id,
+                    action_id,
+                ),
+            )
+
+    def close_pending_hitl_decisions(
+        self,
+        session_id: str,
+        status: str = "timeout",
+        decided_by: str = "",
+        decided_at: str | None = None,
+    ) -> int:
+        with self._connect() as conn:
+            cur = conn.execute(
+                "UPDATE hitl_decisions SET status = ?, decided_by = ?, decided_at = ? "
+                "WHERE session_id = ? AND status = 'pending'",
+                (
+                    status,
+                    decided_by or "",
+                    decided_at or _iso(),
+                    session_id,
+                ),
+            )
+            return cur.rowcount
+
+    def list_hitl_decisions(self, session_id: str) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT session_id, action_id, tool, args_json, status, decided_by, "
+                "created_at, decided_at FROM hitl_decisions "
+                "WHERE session_id = ? ORDER BY created_at ASC, action_id ASC",
+                (session_id,),
+            ).fetchall()
+        items: list[dict[str, Any]] = []
+        for r in rows:
+            try:
+                args = json.loads(r["args_json"] or "{}")
+            except json.JSONDecodeError:
+                args = {}
+            items.append(
+                {
+                    "session_id": r["session_id"],
+                    "action_id": r["action_id"],
+                    "tool": r["tool"],
+                    "args": args if isinstance(args, dict) else {},
+                    "status": r["status"],
+                    "decided_by": r["decided_by"] or "",
+                    "created_at": r["created_at"],
+                    "decided_at": r["decided_at"],
+                }
+            )
+        return items
 
     def delete_session(self, session_id: str, user_id: str) -> bool:
         with self._connect() as conn:

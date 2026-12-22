@@ -18,6 +18,22 @@ _PSEUDO_TOOL_CALL = re.compile(
 )
 
 
+def _extract_usage(data: dict[str, Any]) -> dict[str, int] | None:
+    raw = data.get("usage")
+    if not isinstance(raw, dict):
+        return None
+    usage: dict[str, int] = {}
+    for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+        value = raw.get(key)
+        if value is None:
+            continue
+        try:
+            usage[key] = int(value)
+        except (TypeError, ValueError):
+            continue
+    return usage or None
+
+
 def parse_pseudo_tool_call(content: str) -> ToolCall | None:
     """Recover ToolCall when the model imitates history text instead of tool_calls."""
     text = (content or "").strip()
@@ -192,6 +208,7 @@ class OpenAICompatLLM:
             )
 
         data = resp.json()
+        usage = _extract_usage(data)
         choice = data["choices"][0]["message"]
         tool_calls = choice.get("tool_calls") or []
         if tool_calls:
@@ -204,11 +221,11 @@ class OpenAICompatLLM:
             except json.JSONDecodeError:
                 args = {}
             action_id = str(tc.get("id") or uuid.uuid4())
-            return ToolCall(Action(id=action_id, tool=name, args=args))
+            return ToolCall(Action(id=action_id, tool=name, args=args), usage=usage)
 
         content = str(choice.get("content") or "")
         # Some models echo our old transcript format as plain text.
         pseudo = parse_pseudo_tool_call(content)
         if pseudo is not None:
-            return pseudo
-        return FinalText(content=content)
+            return ToolCall(pseudo.action, usage=usage)
+        return FinalText(content=content, usage=usage)

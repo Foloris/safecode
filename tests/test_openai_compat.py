@@ -47,6 +47,38 @@ def test_parses_tool_call_from_chat_completions():
     assert result.action.args["path"] == "a.py"
 
 
+def test_usage_parsed_into_results():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "usage": {
+                    "prompt_tokens": 10,
+                    "completion_tokens": 4,
+                    "total_tokens": 14,
+                },
+                "choices": [
+                    {"message": {"role": "assistant", "content": "hello"}}
+                ],
+            },
+        )
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    llm = OpenAICompatLLM(
+        base_url="https://example.test/v1",
+        api_key="sk-test",
+        model="deepseek-v4-flash",
+        client=client,
+    )
+    result = llm.complete([], [])
+    assert isinstance(result, FinalText)
+    assert result.usage == {
+        "prompt_tokens": 10,
+        "completion_tokens": 4,
+        "total_tokens": 14,
+    }
+
+
 def test_parse_pseudo_tool_call_from_plain_text():
     recovered = parse_pseudo_tool_call(
         "tool_call run_shell {'command': 'python -c \"print(1)\"'}"

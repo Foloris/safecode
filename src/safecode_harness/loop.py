@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import time
 import uuid
 from pathlib import Path
 
@@ -11,74 +12,20 @@ from safecode_harness.governance.guardrail import Guardrail
 from safecode_harness.governance.hitl import HITLStateMachine
 from safecode_harness.llm.openai_compat import parse_pseudo_tool_call
 from safecode_harness.llm.port import FinalText, LLMPort, Message, ToolCall, ToolSpec
+from safecode_harness.memory.context_compactor import compact_messages
 from safecode_harness.memory.file_memory import FileMemory
 from safecode_harness.models import Action, Event, HITLStatus, MemoryRecord, VerdictKind
+from safecode_harness.observability import (
+    RunMetrics,
+    estimate_messages_tokens,
+    estimate_tokens,
+)
+from safecode_harness.tools.registry import (
+    BUILTIN_TOOL_SPECS as _DEFAULT_TOOLS,
+)
+from safecode_harness.tools.registry import ToolRegistry
 from safecode_harness.tools.router import ToolRouter
 from safecode_harness.workspace_snapshot import capture_workspace, restore_workspace
-
-_DEFAULT_TOOLS: list[ToolSpec] = [
-    ToolSpec(
-        "read_file",
-        "Read a text file. path is relative to the workspace root (not the host repo).",
-        {
-            "type": "object",
-            "properties": {"path": {"type": "string"}},
-            "required": ["path"],
-        },
-    ),
-    ToolSpec(
-        "write_file",
-        "Create or overwrite a text file. path is relative to the workspace root.",
-        {
-            "type": "object",
-            "properties": {
-                "path": {"type": "string"},
-                "content": {"type": "string"},
-            },
-            "required": ["path", "content"],
-        },
-    ),
-    ToolSpec(
-        "apply_patch",
-        "Replace an exact snippet in an existing file. Prefer this over write_file for targeted edits.",
-        {
-            "type": "object",
-            "properties": {
-                "path": {"type": "string"},
-                "old_text": {"type": "string"},
-                "new_text": {"type": "string"},
-                "replace_all": {"type": "boolean"},
-            },
-            "required": ["path", "old_text", "new_text"],
-        },
-    ),
-    ToolSpec(
-        "list_dir",
-        "List files in a directory. Use path '.' for the workspace root.",
-        {
-            "type": "object",
-            "properties": {"path": {"type": "string"}},
-        },
-    ),
-    ToolSpec(
-        "run_shell",
-        "Run a shell command with cwd set to the workspace root. "
-        "On Windows use cmd syntax: alu.exe not ./alu; gcc -o alu.exe alu.c.",
-        {
-            "type": "object",
-            "properties": {"command": {"type": "string"}},
-            "required": ["command"],
-        },
-    ),
-    ToolSpec(
-        "run_tests",
-        "Run the project test command (default pytest)",
-        {
-            "type": "object",
-            "properties": {"command": {"type": "string"}},
-        },
-    ),
-]
 
 
 def _system_prompt(workspace: Path, memory_notes: str = "") -> str:
@@ -138,6 +85,7 @@ class AgentLoop:
         self.turn_prompts: dict[int, str] = {}
         self.messages: list[Message] = []
         self.events: list[Event] = self._emitter.events
+        self.metrics = RunMetrics()
 
     @property
     def emitter(self) -> EventEmitter:
@@ -213,6 +161,7 @@ class AgentLoop:
 
     async def run(self, task: str) -> str:
         self.clear_cancel()
+        self.metrics = RunMetrics()
         self.messages = [
             Message(
                 role="system",
@@ -256,6 +205,7 @@ class AgentLoop:
                 await self._emit("error", {"reason": msg, "turn": turn})
                 return msg
             step_idx += 1
+            self.metrics.steps += 1
             await self._emit(
                 "step_start",
                 {"step": step_idx, "turn": turn},
@@ -266,9 +216,22 @@ class AgentLoop:
                     {"turn": turn, "reason": "user_paused"},
                 )
                 return "cancelled"
+
+            llm_messages, compact_stats = compact_messages(self.messages)
+            if compact_stats.get("compressed_messages", 0) > 0:
+                self.metrics.compressed_messages = max(
+                    self.metrics.compressed_messages,
+                    int(compact_stats["compressed_messages"]),
+                )
+                self.metrics.tokens_saved += int(compact_stats.get("tokens_saved", 0))
+                await self._emit("context_compacted", compact_stats)
+
+            llm_started = time.perf_counter()
             result = await asyncio.to_thread(
-                self.llm.complete, self.messages, _DEFAULT_TOOLS
+                self.llm.complete, llm_messages, self._tool_specs()
             )
+            self.metrics.llm_latency_ms += (time.perf_counter() - llm_started) * 1000.0
+            self._record_llm_usage(result, llm_messages)
             if self._cancel_requested:
                 await self._emit(
                     "cancelled",
@@ -280,11 +243,15 @@ class AgentLoop:
                 # Model sometimes emits transcript-style "tool_call ..." as text.
                 recovered = parse_pseudo_tool_call(result.content)
                 if recovered is not None:
-                    result = recovered
+                    result = ToolCall(recovered.action, usage=result.usage)
                 else:
                     await self._emit(
                         "done",
-                        {"content": result.content, "turn": turn},
+                        {
+                            "content": result.content,
+                            "turn": turn,
+                            "metrics": self.metrics.to_dict(),
+                        },
                     )
                     self._remember_summary(result.content)
                     return result.content
@@ -307,6 +274,7 @@ class AgentLoop:
 
             fence_verdict = self.fence.check(action)
             if fence_verdict is not None:
+                self.metrics.guardrail_denies += 1
                 await self._emit_guard_verdict(
                     action.id, fence_verdict.kind.value, fence_verdict.reason, turn
                 )
@@ -316,6 +284,10 @@ class AgentLoop:
                 continue
 
             guard_verdict = self.guardrail.classify(action)
+            if guard_verdict.kind == VerdictKind.DENY:
+                self.metrics.guardrail_denies += 1
+            elif guard_verdict.kind == VerdictKind.ASK:
+                self.metrics.guardrail_asks += 1
             await self._emit_guard_verdict(
                 action.id, guard_verdict.kind.value, guard_verdict.reason, turn
             )
@@ -327,6 +299,7 @@ class AgentLoop:
                 continue
 
             if guard_verdict.kind == VerdictKind.ASK:
+                self.hitl.mark_pending(action.id, action.tool, action.args)
                 await self._emit(
                     "hitl_wait",
                     {
@@ -356,10 +329,15 @@ class AgentLoop:
                     self._append_tool_result(action.id, f"blocked by hitl: {reason}")
                     continue
 
+            tool_started = time.perf_counter()
             try:
                 tool_result = await asyncio.to_thread(self.tools.execute, action)
             except Exception as exc:  # noqa: BLE001 — surface to model, don't kill turn
                 tool_result = f"error: tool execution failed: {exc}"
+            finally:
+                self.metrics.tool_latency_ms += (
+                    time.perf_counter() - tool_started
+                ) * 1000.0
             await self._emit(
                 "tool_result",
                 {
@@ -371,6 +349,51 @@ class AgentLoop:
                 },
             )
             self._append_tool_result(action.id, tool_result)
+
+    def _tool_specs(self) -> list[ToolSpec]:
+        """Read tool schemas from the registry/router (fallback: built-ins)."""
+        if isinstance(self.tools, ToolRegistry):
+            return self.tools.specs()
+        specs_fn = getattr(self.tools, "specs", None)
+        if callable(specs_fn):
+            try:
+                specs = specs_fn()
+                if specs:
+                    return list(specs)
+            except Exception:
+                pass
+        return list(_DEFAULT_TOOLS)
+
+    def _record_llm_usage(self, result: object, llm_messages: list[Message]) -> None:
+        usage = getattr(result, "usage", None)
+        prompt = completion = total = 0
+        if isinstance(usage, dict):
+            try:
+                prompt = int(usage.get("prompt_tokens") or 0)
+                completion = int(usage.get("completion_tokens") or 0)
+                total = int(usage.get("total_tokens") or 0)
+            except (TypeError, ValueError):
+                prompt = completion = total = 0
+        if prompt <= 0 and completion <= 0 and total <= 0:
+            prompt = estimate_messages_tokens(llm_messages)
+            if isinstance(result, ToolCall):
+                completion = estimate_tokens(
+                    result.action.tool
+                    + json.dumps(result.action.args, ensure_ascii=False)
+                )
+            elif isinstance(result, FinalText):
+                completion = estimate_tokens(result.content)
+            total = prompt + completion
+        else:
+            if total <= 0:
+                total = prompt + completion
+            if prompt <= 0:
+                prompt = max(0, total - completion)
+            if completion <= 0:
+                completion = max(0, total - prompt)
+        self.metrics.prompt_tokens += prompt
+        self.metrics.completion_tokens += completion
+        self.metrics.total_tokens += total
 
     def _append_assistant_tool_call(self, action: Action) -> None:
         self.messages.append(
