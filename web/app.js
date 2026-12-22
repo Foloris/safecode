@@ -24,6 +24,12 @@ let wsPath = ".";
 let wsParent = null;
 let serverConfig = null;
 const WORKSPACE_LS_KEY = "safecode_workspace";
+const SIDEBAR_LS_KEY = "safecode_sidebar_collapsed";
+const OPS_CONSOLE_LS_KEY = "safecode_ops_console_open";
+let opsFilter = "all";
+let attachedFiles = [];
+let attachPath = ".";
+let attachParent = null;
 let revealScroll = true;
 let historyReplayToken = 0;
 let pendingRegenTurn = null;
@@ -612,6 +618,8 @@ function eventBadge(ev) {
       return "ask";
     case "hitl_decision":
       return p.status || "hitl";
+    case "context_compacted":
+      return "压缩";
     case "cancelled":
       return "paused";
     default:
@@ -631,6 +639,7 @@ function eventTitle(ev) {
       const tool = p.tool || "?";
       const args = p.args || {};
       if (tool === "write_file" && args.path) return `写入 ${args.path}`;
+      if (tool === "apply_patch" && args.path) return `修改 ${args.path}`;
       if (tool === "read_file" && args.path) return `读取 ${args.path}`;
       if (tool === "list_dir") return `列出 ${args.path || "."}`;
       if (tool === "run_shell" || tool === "shell") {
@@ -643,11 +652,16 @@ function eventTitle(ev) {
       return p.reason || `护栏 · ${p.kind || "?"}`;
     case "tool_result":
       if (p.tool === "write_file") return String(p.result || "写入完成");
+      if (p.tool === "apply_patch") return String(p.result || "修改完成");
       if (p.tool === "run_shell" || p.tool === "shell") {
         const m = String(p.result || "").match(/exit_code:\s*(\d+)/);
         return m && m[1] !== "0" ? "命令失败" : "命令完成";
       }
       return `${p.tool || "tool"} 结果`;
+    case "context_compacted": {
+      const saved = Number(p.tokens_saved || 0);
+      return saved > 0 ? `上下文压缩 · 节省 ${saved} tokens` : "上下文已压缩";
+    }
     case "hitl_wait":
       return `等待批准 · ${shortId(p.action_id)}`;
     case "hitl_decision":
@@ -685,7 +699,26 @@ function eventBody(ev) {
     return renderArgs(p.tool, p.args);
   }
   if (ev.type === "done") {
-    return formatDoneContent(p.content);
+    let html = formatDoneContent(p.content);
+    const m = p.metrics;
+    if (m && typeof m === "object") {
+      const parts = [];
+      if (m.steps != null) parts.push(`步数 ${m.steps}`);
+      if (m.total_tokens != null) parts.push(`Token ${m.total_tokens}`);
+      if (m.tokens_saved > 0) parts.push(`节省 ${m.tokens_saved}`);
+      if (m.llm_latency_ms != null) parts.push(`LLM ${Math.round(Number(m.llm_latency_ms))}ms`);
+      if (parts.length) {
+        html += `<div class="done-metrics">${parts.map((x) => `<span>${escapeHtml(x)}</span>`).join("")}</div>`;
+      }
+    }
+    return html;
+  }
+  if (ev.type === "context_compacted") {
+    const n = Number(p.compressed_messages || 0);
+    const before = Number(p.tokens_before || 0);
+    const after = Number(p.tokens_after || 0);
+    const saved = Number(p.tokens_saved || 0);
+    return `<div class="meta">压缩 ${n} 条历史工具输出 · ${before} → ${after} tokens（节省 ${saved}）</div>`;
   }
   if (ev.type === "cancelled") {
     return `<div class="meta">已暂停本回合${p.reason ? " · " + escapeHtml(p.reason) : ""}</div>`;
@@ -768,6 +801,10 @@ function hideHitlDialog() {
 }
 
 function syncHitlDialog(events) {
+  if (isIdleFinished(sessionStatus)) {
+    hideHitlDialog();
+    return;
+  }
   const pending = findPendingHitl(events);
   if (!pending) {
     if (!hitlBusy) hideHitlDialog();
@@ -800,6 +837,7 @@ function sessionTitleOf(s) {
 }
 
 function isBusyStatus(status) {
+  if (isIdleFinished(status)) return false;
   return (
     status === "running" ||
     status === "waiting_hitl" ||
@@ -828,7 +866,9 @@ function syncComposerMode(status) {
     pauseBtn.disabled = !busy;
   }
   if (taskEl) {
-    taskEl.placeholder = "";
+    taskEl.placeholder = hasSession
+      ? "继续提问…"
+      : "输入你的问题或任务…";
     taskEl.disabled = !!busy;
   }
   document.querySelector(".app")?.classList.toggle("is-busy", !!busy);
@@ -927,6 +967,7 @@ async function switchSession(sessionId) {
   } else {
     startEventStream();
   }
+  maybeAutoOpenConsole();
 }
 
 function groupEventsForDisplay(events) {
@@ -1080,9 +1121,11 @@ function setTocOpen(open) {
   const app = document.querySelector(".app");
   const rail = document.getElementById("toc-rail");
   if (!drawer || !toggle || !app) return;
+  if (open) setConsoleOpen(false, false);
   drawer.hidden = !open;
   toggle.setAttribute("aria-expanded", open ? "true" : "false");
   app.classList.toggle("toc-open", !!open);
+  document.body.classList.toggle("toc-open", !!open);
   if (rail) rail.hidden = !!open;
   if (open) renderQuestionToc();
 }
@@ -1413,6 +1456,7 @@ async function replayTraceStaggered(events, status) {
     revealScroll = true;
     updatePhaseFromState(lastEvents, status);
     renderQuestionToc();
+    renderOpsConsole(lastEvents, status);
     return;
   }
 
@@ -1432,6 +1476,7 @@ async function replayTraceStaggered(events, status) {
   syncHitlDialog(lastEvents);
   updatePhaseFromState(lastEvents, status);
   renderQuestionToc();
+  renderOpsConsole(lastEvents, status);
 }
 
 function applyEvents(events, status) {
@@ -1452,6 +1497,7 @@ function applyEvents(events, status) {
     updatePhaseFromState(lastEvents, status);
     syncHitlDialog([]);
     renderQuestionToc();
+    renderOpsConsole(lastEvents, status);
     return;
   }
 
@@ -1499,6 +1545,7 @@ function applyEvents(events, status) {
     updatePhaseFromState(lastEvents, status);
   }
   renderQuestionToc();
+  renderOpsConsole(lastEvents, status);
 }
 
 document.getElementById("cred-form").addEventListener("submit", async (e) => {
@@ -1640,11 +1687,14 @@ document.getElementById("task-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const errEl = document.getElementById("session-error");
   errEl.textContent = "";
-  const task = document.getElementById("task").value.trim();
-  if (!task) {
+  const rawTask = document.getElementById("task").value.trim();
+  if (!rawTask) {
     errEl.textContent = currentSession ? "请先填写追问内容" : "请先填写任务";
     return;
   }
+  const task = attachedFiles.length
+    ? `[参考文件: ${attachedFiles.join(", ")}]\n${rawTask}`
+    : rawTask;
 
   if (currentSession && isBusyStatus(sessionStatus)) {
     errEl.textContent = "当前回合仍在运行，请先暂停";
@@ -1668,6 +1718,8 @@ document.getElementById("task-form").addEventListener("submit", async (e) => {
       return;
     }
     document.getElementById("task").value = "";
+    autoResizeTask();
+    clearAttachedFiles();
     sessionStatus = "running";
     startEventStream();
     refreshSessionList();
@@ -1708,10 +1760,14 @@ document.getElementById("task-form").addEventListener("submit", async (e) => {
   if (data.model) bits.push("model: " + data.model);
   document.getElementById("session-id").textContent = bits.join(" · ");
   document.getElementById("task").value = "";
+  autoResizeTask();
+  clearAttachedFiles();
   document.getElementById("trace").className = "trace-empty";
   document.getElementById("trace").textContent = "会话已创建，等待事件…";
   sessionStatus = "running";
   syncComposerMode("running");
+  maybeAutoOpenConsole();
+  renderOpsConsole(lastEvents, "running");
   startPolling();
   refreshSessionList();
   if (toolsSheetMode === "files") refreshWorkspace();
@@ -1772,6 +1828,7 @@ function trimTraceToKeptEvents(keep) {
     root.textContent = "重新输出中…";
     updatePhaseFromState(lastEvents, "running");
     renderQuestionToc();
+    renderOpsConsole(lastEvents, "running");
     return;
   }
 
@@ -1807,6 +1864,7 @@ function trimTraceToKeptEvents(keep) {
 
   updatePhaseFromState(lastEvents, "running");
   renderQuestionToc();
+  renderOpsConsole(lastEvents, "running");
 }
 
 async function regenerateSession(restoreFiles) {
@@ -1902,13 +1960,15 @@ document.getElementById("new-task-btn").addEventListener("click", () => {
   document.getElementById("session-id").textContent = "";
   document.getElementById("session-error").textContent = "";
   document.getElementById("main-title").textContent = "新任务";
-  document.getElementById("trace").className = "trace-empty";
-  document.getElementById("trace").textContent =
-    "填写任务后点击发送；同一会话可多次追问，新对话请再点「新建任务」。";
+  renderWelcomeState();
+  autoResizeTask();
+  clearAttachedFiles();
   setPhase("待命", false);
   syncComposerMode(null);
   setTocOpen(false);
+  setConsoleOpen(false, false);
   renderQuestionToc();
+  renderOpsConsole([], null);
   renderSessionList();
   wsPath = ".";
   if (toolsSheetMode === "files") refreshWorkspace();
@@ -1931,6 +1991,7 @@ document.getElementById("session-list").addEventListener("click", async (e) => {
         throw new Error(detail.detail || `HTTP ${r.status}`);
       }
       if (currentSession === sid) {
+        hideHitlDialog();
         document.getElementById("new-task-btn").click();
       }
       await refreshSessionList();
@@ -2183,18 +2244,368 @@ document.getElementById("workspace").addEventListener("keydown", (e) => {
   // Clear stale login tokens; API falls back to the shared demo guest.
   setAuthSession("", "demo");
   enterAppShell();
+  applySidebarCollapsed(localStorage.getItem(SIDEBAR_LS_KEY) === "1");
   setTocOpen(false);
   renderQuestionToc();
   const empty = document.getElementById("trace");
-  if (empty && empty.classList.contains("trace-empty")) {
-    empty.textContent = "在底部输入任务开始；运行中可暂停，完成后可重新输出。";
+  if (empty && empty.classList.contains("trace-empty") && !empty.querySelector(".welcome-state")) {
+    renderWelcomeState();
   }
   await loadServerConfig();
   await refreshCredStatus();
   await loadLlmDefaults();
+  updateSettingsToggleLabel();
   await refreshSessionList();
   startSessionListRefresh();
 })();
+
+function renderWelcomeState() {
+  const trace = document.getElementById("trace");
+  if (!trace) return;
+  trace.className = "trace-empty";
+  trace.innerHTML = `
+    <div class="welcome-state">
+      <div class="welcome-mark">S</div>
+      <h2>你好，我能为你做些什么？</h2>
+    </div>`;
+}
+
+function applySidebarCollapsed(collapsed) {
+  const app = document.getElementById("app-shell");
+  const expandBtn = document.getElementById("sidebar-expand-btn");
+  if (app) app.classList.toggle("sidebar-collapsed", !!collapsed);
+  document.body.classList.toggle("sidebar-collapsed", !!collapsed);
+  if (expandBtn) expandBtn.hidden = !collapsed;
+  localStorage.setItem(SIDEBAR_LS_KEY, collapsed ? "1" : "0");
+}
+
+function setSettingsOpen(open) {
+  const panel = document.getElementById("settings-panel");
+  const toggle = document.getElementById("settings-toggle");
+  if (!panel || !toggle) return;
+  panel.hidden = !open;
+  toggle.setAttribute("aria-expanded", open ? "true" : "false");
+}
+
+function updateSettingsToggleLabel() {
+  const label = document.getElementById("settings-toggle-label");
+  const useReal = document.getElementById("use-real-llm");
+  const modelEl = document.getElementById("llm-model");
+  if (!label) return;
+  if (useReal && useReal.checked) {
+    const m = (modelEl && modelEl.value.trim()) || "Real LLM";
+    label.textContent = m.length > 18 ? m.slice(0, 18) + "…" : m;
+  } else {
+    label.textContent = "Mock";
+  }
+}
+
+function autoResizeTask() {
+  const el = document.getElementById("task");
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = Math.min(el.scrollHeight, 180) + "px";
+}
+
+function renderAttachedFiles() {
+  const box = document.getElementById("attached-files");
+  if (!box) return;
+  if (!attachedFiles.length) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  box.hidden = false;
+  box.innerHTML = attachedFiles
+    .map((p) => {
+      const name = p.split(/[\\/]/).pop() || p;
+      return `<span class="attach-chip" title="${attrEscape(p)}">
+        <span class="attach-chip-name">${escapeHtml(name)}</span>
+        <button type="button" class="attach-chip-remove" data-path="${attrEscape(p)}" aria-label="移除">×</button>
+      </span>`;
+    })
+    .join("");
+}
+
+function clearAttachedFiles() {
+  attachedFiles = [];
+  renderAttachedFiles();
+}
+
+function setAttachPopoverOpen(open) {
+  const pop = document.getElementById("attach-popover");
+  const btn = document.getElementById("dock-attach-btn");
+  if (!pop || !btn) return;
+  pop.hidden = !open;
+  btn.setAttribute("aria-expanded", open ? "true" : "false");
+  if (open) loadAttachList(attachPath);
+}
+
+async function loadAttachList(path) {
+  attachPath = path || ".";
+  const listEl = document.getElementById("attach-list");
+  const pathEl = document.getElementById("attach-path");
+  const upBtn = document.getElementById("attach-up");
+  if (!listEl) return;
+  listEl.innerHTML = '<p class="meta" style="padding:0.4rem 0.6rem;">加载中…</p>';
+  try {
+    const r = await apiFetch(`/api/workspace/list?${workspaceQuery({ path: attachPath })}`);
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.detail || "list failed");
+    attachPath = data.path || ".";
+    attachParent = data.parent;
+    if (pathEl) pathEl.textContent = attachPath;
+    if (upBtn) upBtn.disabled = !attachParent && attachPath === ".";
+    if (!data.entries.length) {
+      listEl.innerHTML = '<p class="meta" style="padding:0.4rem 0.6rem;">（空目录）</p>';
+      return;
+    }
+    listEl.innerHTML = data.entries
+      .map((e) => {
+        const isDir = e.type === "dir";
+        const selected = !isDir && attachedFiles.includes(e.path);
+        return `<button type="button" class="attach-item${selected ? " is-selected" : ""}" data-type="${attrEscape(e.type)}" data-path="${attrEscape(e.path)}">
+          <span class="attach-item-kind">${isDir ? "DIR" : "FILE"}</span>
+          <span class="attach-item-name">${escapeHtml(e.name)}</span>
+          ${selected ? '<span class="attach-item-check">✓</span>' : ""}
+        </button>`;
+      })
+      .join("");
+  } catch (err) {
+    listEl.innerHTML = `<p class="error" style="padding:0.4rem 0.6rem;">${escapeHtml(err.message || err)}</p>`;
+  }
+}
+
+function setConsoleOpen(open, persist = true) {
+  const drawer = document.getElementById("ops-console");
+  const toggle = document.getElementById("console-toggle");
+  const app = document.getElementById("app-shell");
+  if (!drawer || !toggle || !app) return;
+  if (open) {
+    const tocDrawer = document.getElementById("toc-drawer");
+    const tocToggle = document.getElementById("toc-toggle");
+    if (tocDrawer) tocDrawer.hidden = true;
+    if (tocToggle) tocToggle.setAttribute("aria-expanded", "false");
+    app.classList.remove("toc-open");
+    document.body.classList.remove("toc-open");
+  }
+  drawer.hidden = !open;
+  toggle.setAttribute("aria-expanded", open ? "true" : "false");
+  app.classList.toggle("console-open", !!open);
+  document.body.classList.toggle("console-open", !!open);
+  if (persist) localStorage.setItem(OPS_CONSOLE_LS_KEY, open ? "1" : "0");
+  if (open) renderOpsConsole(lastEvents, sessionStatus);
+}
+
+function maybeAutoOpenConsole() {
+  if (window.innerWidth < 1100) return;
+  if (localStorage.getItem(OPS_CONSOLE_LS_KEY) === "0") return;
+  setConsoleOpen(true, false);
+}
+
+function opsCategoryOf(ev) {
+  const t = ev && ev.type;
+  if (t === "action_proposed" || t === "tool_result") return "tool";
+  if (t === "guard_verdict" || t === "hitl_wait" || t === "hitl_decision") return "guard";
+  return "meta";
+}
+
+function opsMetaFor(ev) {
+  const p = (ev && ev.payload) || {};
+  switch (ev && ev.type) {
+    case "user_message":
+      return { tag: "USER", cls: "tag-user", tone: "info", summary: String(p.content || "").replace(/\s+/g, " ").trim() || "用户消息", detail: String(p.content || "") };
+    case "step_start":
+      return { tag: "THINK", cls: "tag-think", tone: "info", summary: `Turn ${p.turn || "?"} · Step ${p.step || "?"}`, detail: "" };
+    case "action_proposed":
+      return { tag: "CALL", cls: "tag-call", tone: "info", summary: `${p.tool || "tool"} ${p.args && (p.args.path || p.args.command) ? String(p.args.path || p.args.command) : ""}`.trim(), detail: JSON.stringify(p.args || {}, null, 2) };
+    case "guard_verdict": {
+      const k = p.kind || "allow";
+      const cls = k === "deny" ? "tag-guard-deny" : "tag-guard";
+      const tone = k === "deny" ? "bad" : k === "ask" ? "warn" : "ok";
+      return { tag: `GUARD:${String(k).toUpperCase()}`, cls, tone, summary: p.reason || k, detail: JSON.stringify(p, null, 2) };
+    }
+    case "hitl_wait":
+      return { tag: "HITL:WAIT", cls: "tag-hitl", tone: "warn", summary: `等待批准 · ${p.tool || "tool"}`, detail: JSON.stringify(p.args || {}, null, 2) };
+    case "hitl_decision": {
+      const st = p.status || "";
+      const tone = st === "approved" ? "ok" : "bad";
+      return { tag: "HITL", cls: "tag-hitl", tone, summary: `决策: ${st}`, detail: JSON.stringify(p, null, 2) };
+    }
+    case "tool_result": {
+      const text = String(p.result || "");
+      const bad = (p.tool === "run_shell" || p.tool === "shell") && /exit_code:\s*(?!0\b)\d+/.test(text);
+      return { tag: "RESULT", cls: "tag-result", tone: bad ? "bad" : "ok", summary: `${p.tool || "tool"} ${bad ? "失败" : "返回"}`, detail: text.slice(0, 4000) };
+    }
+    case "context_compacted":
+      return { tag: "COMPACT", cls: "tag-compact", tone: "info", summary: `节省 ${Number(p.tokens_saved || 0)} tokens`, detail: JSON.stringify(p, null, 2) };
+    case "done":
+      return { tag: "DONE", cls: "tag-done", tone: "ok", summary: "任务完成", detail: String(p.content || "").slice(0, 2000) };
+    case "cancelled":
+      return { tag: "PAUSED", cls: "tag-guard", tone: "warn", summary: p.reason || "已暂停", detail: "" };
+    case "error":
+      return { tag: "ERROR", cls: "tag-err", tone: "bad", summary: String(p.reason || "出错").replace(/\s+/g, " ").trim(), detail: String(p.reason || "") };
+    default:
+      return { tag: String((ev && ev.type) || "EVENT").toUpperCase(), cls: "tag-user", tone: "info", summary: String((ev && ev.type) || ""), detail: JSON.stringify(p, null, 2) };
+  }
+}
+
+function renderOpsConsole(events, status) {
+  const stream = document.getElementById("ops-stream");
+  const countEl = document.getElementById("console-count");
+  const statusEl = document.getElementById("ops-status");
+  const liveDot = document.getElementById("ops-live-dot");
+  const toggleBtn = document.getElementById("console-toggle");
+  const list = events || [];
+  const busy = status === "running" || status === "waiting_hitl";
+
+  if (countEl) {
+    countEl.textContent = list.length ? String(list.length) : "";
+    countEl.hidden = !list.length;
+  }
+  if (statusEl) {
+    const labelMap = { running: "运行中", waiting_hitl: "待批准", done: "完成", failed: "失败", cancelled: "已暂停" };
+    statusEl.textContent = status ? (labelMap[status] || status) : "待命";
+    statusEl.classList.toggle("is-busy", busy);
+  }
+  if (liveDot) liveDot.classList.toggle("is-busy", busy);
+  if (toggleBtn) toggleBtn.classList.toggle("is-live", busy);
+
+  if (!stream) return;
+  const filtered = list
+    .map((ev, idx) => ({ ev, seq: idx + 1 }))
+    .filter(({ ev }) => opsFilter === "all" || opsCategoryOf(ev) === opsFilter);
+
+  if (!filtered.length && !busy) {
+    stream.innerHTML = `<p class="ops-empty">${list.length ? "当前筛选下暂无事件。" : "发送任务后，这里会实时显示模型的操作流。"}</p>`;
+    return;
+  }
+
+  const nearBottom = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 64;
+  const rows = filtered.map(({ ev, seq }) => {
+    const m = opsMetaFor(ev);
+    const hasDetail = !!m.detail;
+    const detailHtml = hasDetail
+      ? `<details class="ops-detail"><summary>详情</summary><pre class="ops-pre">${escapeHtml(m.detail)}</pre></details>`
+      : "";
+    return `<div class="ops-row tone-${m.tone}">
+      <div class="ops-row-head">
+        <span class="ops-tag ${m.cls}">${escapeHtml(m.tag)}</span>
+        <span class="ops-summary" title="${attrEscape(m.summary)}">${escapeHtml(m.summary)}</span>
+        <span class="ops-seq">#${seq}</span>
+      </div>
+      ${detailHtml}
+    </div>`;
+  });
+
+  if (busy) {
+    rows.push(`<div class="ops-live-row">${status === "waiting_hitl" ? "⏸ 等待人工审批…" : "● 正在执行下一步…"}</div>`);
+  }
+  stream.innerHTML = rows.join("");
+  if (nearBottom) stream.scrollTop = stream.scrollHeight;
+}
+
+document.getElementById("console-toggle")?.addEventListener("click", () => {
+  const drawer = document.getElementById("ops-console");
+  setConsoleOpen(drawer ? drawer.hidden : true);
+});
+document.getElementById("ops-close")?.addEventListener("click", () => setConsoleOpen(false));
+document.querySelectorAll(".ops-filter").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    opsFilter = btn.getAttribute("data-filter") || "all";
+    document.querySelectorAll(".ops-filter").forEach((el) => {
+      el.classList.toggle("is-active", el === btn);
+    });
+    renderOpsConsole(lastEvents, sessionStatus);
+  });
+});
+
+document.getElementById("sidebar-collapse-btn")?.addEventListener("click", () => applySidebarCollapsed(true));
+document.getElementById("sidebar-expand-btn")?.addEventListener("click", () => applySidebarCollapsed(false));
+
+document.getElementById("settings-toggle")?.addEventListener("click", () => {
+  const panel = document.getElementById("settings-panel");
+  setSettingsOpen(panel ? panel.hidden : true);
+});
+document.getElementById("settings-close")?.addEventListener("click", () => setSettingsOpen(false));
+document.getElementById("use-real-llm")?.addEventListener("change", updateSettingsToggleLabel);
+document.getElementById("llm-model")?.addEventListener("input", updateSettingsToggleLabel);
+
+document.getElementById("dock-attach-btn")?.addEventListener("click", () => {
+  const pop = document.getElementById("attach-popover");
+  setAttachPopoverOpen(pop ? pop.hidden : true);
+});
+document.getElementById("attach-close")?.addEventListener("click", () => setAttachPopoverOpen(false));
+document.getElementById("attach-up")?.addEventListener("click", () => {
+  if (attachParent != null) loadAttachList(attachParent);
+});
+document.getElementById("attach-list")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".attach-item");
+  if (!btn) return;
+  const type = btn.getAttribute("data-type");
+  const path = btn.getAttribute("data-path");
+  if (!path) return;
+  if (type === "dir") {
+    loadAttachList(path);
+    return;
+  }
+  const idx = attachedFiles.indexOf(path);
+  if (idx >= 0) attachedFiles.splice(idx, 1);
+  else attachedFiles.push(path);
+  renderAttachedFiles();
+  loadAttachList(attachPath);
+});
+document.getElementById("attached-files")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".attach-chip-remove");
+  if (!btn) return;
+  const path = btn.getAttribute("data-path");
+  attachedFiles = attachedFiles.filter((p) => p !== path);
+  renderAttachedFiles();
+  const pop = document.getElementById("attach-popover");
+  if (pop && !pop.hidden) loadAttachList(attachPath);
+});
+
+document.getElementById("task")?.addEventListener("input", autoResizeTask);
+document.getElementById("task")?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    const form = document.getElementById("task-form");
+    if (form && typeof form.requestSubmit === "function") form.requestSubmit();
+  }
+});
+
+document.addEventListener("click", (e) => {
+  const settingsPanel = document.getElementById("settings-panel");
+  const settingsToggle = document.getElementById("settings-toggle");
+  if (
+    settingsPanel &&
+    !settingsPanel.hidden &&
+    !settingsPanel.contains(e.target) &&
+    !settingsToggle?.contains(e.target)
+  ) {
+    setSettingsOpen(false);
+  }
+  const attachPop = document.getElementById("attach-popover");
+  const attachBtn = document.getElementById("dock-attach-btn");
+  if (
+    attachPop &&
+    !attachPop.hidden &&
+    !attachPop.contains(e.target) &&
+    !attachBtn?.contains(e.target)
+  ) {
+    setAttachPopoverOpen(false);
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  const hitlOverlay = document.getElementById("hitl-overlay");
+  if (hitlOverlay && !hitlOverlay.hidden) return;
+  const settingsPanel = document.getElementById("settings-panel");
+  if (settingsPanel && !settingsPanel.hidden) setSettingsOpen(false);
+  const attachPop = document.getElementById("attach-popover");
+  if (attachPop && !attachPop.hidden) setAttachPopoverOpen(false);
+});
 
 document.addEventListener("click", (e) => {
   const btn = e.target.closest(".copy-btn");
