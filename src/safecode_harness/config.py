@@ -28,6 +28,16 @@ class GuardConfig:
 
 
 @dataclass
+class ExecutionConfig:
+    backend: str = "host"  # "host" | "docker"
+    timeout_sec: float = 30.0
+    max_output_bytes: int = 16384
+    docker_image: str = "python:3.12-slim"
+    docker_memory: str = "512m"
+    docker_cpus: str = "1.0"
+
+
+@dataclass
 class AppConfig:
     mode: str = "local"
     workspace: str = "."
@@ -35,6 +45,7 @@ class AppConfig:
     llm: LLMConfig = field(default_factory=LLMConfig)
     hitl: HITLConfig = field(default_factory=HITLConfig)
     guardrails: GuardConfig = field(default_factory=GuardConfig)
+    execution: ExecutionConfig = field(default_factory=ExecutionConfig)
     test_command: str = "pytest -q"
     max_steps: int = 0  # 0 = unlimited
 
@@ -52,6 +63,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
     llm_raw = data.get("llm") or {}
     hitl_raw = data.get("hitl") or {}
     guard_raw = data.get("guardrails") or {}
+    exec_raw = data.get("execution") or {}
 
     cfg = AppConfig(
         mode=str(data.get("mode", "local")),
@@ -67,6 +79,14 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         guardrails=GuardConfig(
             deny_patterns=list(guard_raw.get("deny_patterns") or []),
             ask_patterns=list(guard_raw.get("ask_patterns") or []),
+        ),
+        execution=ExecutionConfig(
+            backend=str(exec_raw.get("backend", "host")),
+            timeout_sec=float(exec_raw.get("timeout_sec", 30.0)),
+            max_output_bytes=int(exec_raw.get("max_output_bytes", 16384)),
+            docker_image=str(exec_raw.get("docker_image", "python:3.12-slim")),
+            docker_memory=str(exec_raw.get("docker_memory", "512m")),
+            docker_cpus=str(exec_raw.get("docker_cpus", "1.0")),
         ),
         test_command=str(data.get("test_command", "pytest -q")),
         max_steps=int(data.get("max_steps", 0)),
@@ -84,4 +104,7 @@ def load_config(path: str | Path | None = None) -> AppConfig:
     data_dir_env = os.environ.get("SAFECODE_DATA_DIR")
     if data_dir_env:
         cfg.data_dir = data_dir_env
+    workspace_env = os.environ.get("WORKSPACE")
+    if workspace_env:
+        cfg.workspace = workspace_env
     return cfg

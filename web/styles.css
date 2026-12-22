@@ -660,6 +660,41 @@ body.auth-pending {
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+.workspace-row {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+}
+.workspace-row input {
+  flex: 1;
+  min-width: 0;
+}
+.workspace-hint {
+  margin: 0.35rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.workspace-roots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
+}
+.workspace-root-chip {
+  border: 1px solid var(--line);
+  background: #fffdf8;
+  color: var(--muted);
+  border-radius: 999px;
+  padding: 0.28rem 0.65rem;
+  font: 600 0.75rem/1.2 var(--sans);
+  cursor: pointer;
+}
+.workspace-root-chip:hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  background: var(--accent-soft);
+}
 
 textarea, input[type="password"], input[type="text"] {
   width: 100%;

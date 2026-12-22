@@ -105,3 +105,22 @@ def test_timeout_becomes_readable_error():
     assert "超时" in str(ei.value)
     assert "deepseek-v4-flash" in str(ei.value)
     assert "timeout=12s" in str(ei.value)
+
+
+def test_429_becomes_readable_error():
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, json={"error": {"message": "rate limit"}})
+
+    transport = httpx.MockTransport(handler)
+    client = httpx.Client(transport=transport)
+    llm = OpenAICompatLLM(
+        base_url="https://example.test/v1",
+        api_key="sk-test",
+        model="deepseek-v4-flash",
+        client=client,
+        max_retries=0,
+    )
+    with pytest.raises(RuntimeError) as ei:
+        llm.complete([], [])
+    assert "429" in str(ei.value)
+    assert "限流" in str(ei.value)

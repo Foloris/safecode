@@ -3,6 +3,7 @@ from __future__ import annotations
 import ast
 import json
 import re
+import time
 import uuid
 from typing import Any
 
@@ -167,7 +168,16 @@ class OpenAICompatLLM:
                     ) from exc
                 continue
             except httpx.HTTPStatusError as exc:
-                status = exc.response.status_code if exc.response is not None else "?"
+                status = exc.response.status_code if exc.response is not None else 0
+                if status == 429 and attempt + 1 < attempts:
+                    time.sleep(min(2.0 * (attempt + 1), 8.0))
+                    continue
+                if status == 429:
+                    raise RuntimeError(
+                        f"LLM 请求过于频繁（HTTP 429，{self.base_url}，model={self.model}）。"
+                        "上游网关限流：请等待 1–2 分钟后重试，或取消勾选「使用真实大模型」改用 Mock；"
+                        "若持续出现，可能是课程 API 配额用尽或共享网关拥堵。"
+                    ) from exc
                 raise RuntimeError(
                     f"LLM HTTP {status}（{self.base_url}，model={self.model}）：{exc}"
                 ) from exc

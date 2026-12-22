@@ -17,6 +17,7 @@ build/
 *.pem
 credentials.json
 .safecode/
+safecode.local.yaml
 
 # IDE / OS
 .idea/
@@ -24,7 +25,7 @@ credentials.json
 *.swp
 .DS_Store
 Thumbs.db
-.pytest_cache/
+.superpowers/
 
 # Runtime
 *.log
@@ -34,6 +35,8 @@ htmlcov/
 
 # Local demo artifacts under sandbox (keep repo clean)
 examples/sandbox_repo/*.exe
+examples/sandbox_repo/**/*.exe
+examples/sandbox_repo/**/*.o
 examples/sandbox_repo/out.txt
 examples/sandbox_repo/output.txt
 examples/sandbox_repo/palindrome.*

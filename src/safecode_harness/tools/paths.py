@@ -14,7 +14,12 @@ def resolve_in_workspace(root: Path, raw: str) -> Path:
     text = (raw or ".").strip() or "."
     p = Path(text)
     if p.is_absolute():
-        return p
+        resolved = p.resolve()
+        try:
+            resolved.relative_to(root)
+        except ValueError as exc:
+            raise ValueError(f"path escapes workspace: {raw}") from exc
+        return resolved
 
     norm = text.replace("\\", "/").strip()
     while norm.startswith("./"):

@@ -39,6 +39,20 @@ _DEFAULT_TOOLS: list[ToolSpec] = [
         },
     ),
     ToolSpec(
+        "apply_patch",
+        "Replace an exact snippet in an existing file. Prefer this over write_file for targeted edits.",
+        {
+            "type": "object",
+            "properties": {
+                "path": {"type": "string"},
+                "old_text": {"type": "string"},
+                "new_text": {"type": "string"},
+                "replace_all": {"type": "boolean"},
+            },
+            "required": ["path", "old_text", "new_text"],
+        },
+    ),
+    ToolSpec(
         "list_dir",
         "List files in a directory. Use path '.' for the workspace root.",
         {

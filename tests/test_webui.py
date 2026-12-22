@@ -41,7 +41,9 @@ def test_index_served(tmp_path):
     assert js.status_code == 200
     assert "findPendingHitl" in js.text
     assert "apiFetch" in js.text
-    assert "enterAppShell" in js.text
+    assert "loadServerConfig" in js.text
+    assert "workspace-apply" in js.text
+    assert "workspace-root-chip" in js.text
     assert "bootstrapAuth" not in js.text
     assert "session-delete" in js.text
     assert "/api/auth/login" not in js.text

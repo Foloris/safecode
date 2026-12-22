@@ -37,8 +37,8 @@ class WorkspaceFence:
                             "fence",
                         )
                 resolved = cand.resolve()
-            except OSError:
-                return Verdict(VerdictKind.DENY, f"unresolvable path: {raw}", "fence")
+            except (OSError, ValueError):
+                return Verdict(VerdictKind.DENY, f"path escapes workspace: {raw}", "fence")
             if not resolved.is_relative_to(self.root):
                 return Verdict(
                     VerdictKind.DENY, f"path escapes workspace: {raw}", "fence"

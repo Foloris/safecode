@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,650&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+SC:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css?v=20260813g" />
+  <link rel="stylesheet" href="/static/styles.css?v=20260903a" />
 </head>
 <body>
   <div class="app" id="app-shell">
@@ -55,9 +55,14 @@
           </section>
           <section class="settings-block" id="model-settings">
             <h2>模型设置</h2>
-            <div class="field">
+            <div class="field workspace-field">
               <span>Workspace</span>
-              <input type="text" id="workspace" placeholder="" />
+              <div class="workspace-row">
+                <input type="text" id="workspace" placeholder="本机项目目录绝对路径" autocomplete="off" />
+                <button type="button" id="workspace-apply" class="ghost">应用</button>
+              </div>
+              <p id="workspace-hint" class="workspace-hint meta">加载中…</p>
+              <div id="workspace-roots" class="workspace-roots" hidden></div>
             </div>
             <label class="check">
               <input type="checkbox" id="use-real-llm" />
@@ -213,6 +218,6 @@
     </div>
   </div>
 
-  <script src="/static/app.js?v=20260813g"></script>
+  <script src="/static/app.js?v=20260903a"></script>
 </body>
 </html>

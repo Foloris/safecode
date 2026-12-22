@@ -1,4 +1,5 @@
 import time
+from pathlib import Path
 
 import keyring
 from fastapi.testclient import TestClient
@@ -23,6 +24,18 @@ class MemoryKeyring(KeyringBackend):
 
     def delete_password(self, s: str, u: str) -> None:
         self._d.pop((s, u), None)
+
+
+def _local_config(tmp_path) -> AppConfig:
+    return AppConfig(
+        mode="local",
+        workspace=str(tmp_path),
+        data_dir=str(tmp_path / "safecode-data"),
+        llm=LLMConfig(provider="mock"),
+        hitl=HITLConfig(timeout_sec=1.0),
+        guardrails=GuardConfig(deny_patterns=[], ask_patterns=[]),
+        max_steps=5,
+    )
 
 
 def _demo_config(tmp_path) -> AppConfig:
@@ -94,6 +107,58 @@ def test_workspace_list_and_shell(tmp_path):
     shell = client.post("/api/workspace/shell", json={"command": "echo ok"}, headers=h)
     assert shell.status_code == 200
     assert "ok" in shell.json()["output"] or "exit_code" in shell.json()["output"]
+
+
+def test_api_config_endpoint(tmp_path):
+    keyring.set_keyring(MemoryKeyring())
+    client = TestClient(create_app(_local_config(tmp_path)))
+    r = client.get("/api/config")
+    assert r.status_code == 200
+    data = r.json()
+    assert data["mode"] == "local"
+    assert data["workspace_editable"] is True
+    assert Path(data["workspace"]).resolve() == tmp_path.resolve()
+    assert data["suggested_roots"]
+
+
+def test_local_workspace_override_on_list(tmp_path):
+    keyring.set_keyring(MemoryKeyring())
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "local.txt").write_text("local", encoding="utf-8")
+    client = TestClient(create_app(_local_config(tmp_path)))
+    listed = client.get("/api/workspace/list", params={"path": ".", "workspace": str(other)})
+    assert listed.status_code == 200
+    names = [e["name"] for e in listed.json()["entries"]]
+    assert "local.txt" in names
+
+
+def test_demo_mode_ignores_workspace_override(tmp_path):
+    keyring.set_keyring(MemoryKeyring())
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "secret.txt").write_text("secret", encoding="utf-8")
+    sandbox = tmp_path / "sandbox"
+    sandbox.mkdir()
+    (sandbox / "demo.txt").write_text("demo", encoding="utf-8")
+    cfg = _demo_config(sandbox)
+    client = TestClient(create_app(cfg))
+    listed = client.get(
+        "/api/workspace/list",
+        params={"path": ".", "workspace": str(other)},
+    )
+    assert listed.status_code == 200
+    names = [e["name"] for e in listed.json()["entries"]]
+    assert "demo.txt" in names
+    assert "secret.txt" not in names
+    created = client.post(
+        "/api/sessions",
+        json={"task": "x", "workspace": str(other), "use_real_llm": False},
+    )
+    assert created.status_code == 200
+    sid = created.json()["id"]
+    runtime_ws = Path(client.app.state.sessions[sid].session.workspace).resolve()
+    assert runtime_ws == sandbox.resolve()
 
 
 def test_credentials_status(tmp_path, monkeypatch):

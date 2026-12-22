@@ -22,6 +22,8 @@ const PREVIEW_LINES = 6;
 let blockSeq = 0;
 let wsPath = ".";
 let wsParent = null;
+let serverConfig = null;
+const WORKSPACE_LS_KEY = "safecode_workspace";
 let revealScroll = true;
 let historyReplayToken = 0;
 let pendingRegenTurn = null;
@@ -65,7 +67,101 @@ function enterAppShell() {
     shell.classList.remove("is-locked");
   }
   const account = document.getElementById("account-label");
-  if (account) account.textContent = "演示模式";
+  if (account && !serverConfig) account.textContent = "演示模式";
+}
+
+function activeWorkspace() {
+  const input = document.getElementById("workspace");
+  const raw = input && input.value.trim();
+  if (raw) return raw;
+  return serverConfig && serverConfig.workspace ? serverConfig.workspace : null;
+}
+
+function persistWorkspace(path) {
+  const text = String(path || "").trim();
+  if (text) localStorage.setItem(WORKSPACE_LS_KEY, text);
+  else localStorage.removeItem(WORKSPACE_LS_KEY);
+}
+
+function renderWorkspaceUi() {
+  const hint = document.getElementById("workspace-hint");
+  const rootsEl = document.getElementById("workspace-roots");
+  const input = document.getElementById("workspace");
+  const applyBtn = document.getElementById("workspace-apply");
+  if (!serverConfig) return;
+  const editable = !!serverConfig.workspace_editable;
+  if (input) {
+    input.readOnly = !editable;
+    input.placeholder = editable
+      ? "例如 C:\\Users\\你\\project（服务器本机路径）"
+      : serverConfig.workspace || "演示沙箱";
+  }
+  if (applyBtn) applyBtn.hidden = !editable;
+  if (hint) {
+    hint.textContent = editable
+      ? "本地模式：填写服务器能访问的本机目录，点「应用」后可在右侧浏览与操作文件。"
+      : "演示模式：只能访问服务器沙箱，无法读取你电脑上的本地文件。要操作本机项目请在本机运行 safecode serve。";
+  }
+  if (rootsEl) {
+    const roots = serverConfig.suggested_roots || [];
+    if (!editable || !roots.length) {
+      rootsEl.hidden = true;
+      rootsEl.innerHTML = "";
+      return;
+    }
+    rootsEl.hidden = false;
+    rootsEl.innerHTML = roots
+      .map(
+        (r) =>
+          `<button type="button" class="workspace-root-chip" data-path="${attrEscape(
+            r.path
+          )}">${escapeHtml(r.label)}</button>`
+      )
+      .join("");
+  }
+  const account = document.getElementById("account-label");
+  if (account) {
+    account.textContent = serverConfig.mode === "local" ? "本地模式" : "演示模式";
+  }
+}
+
+async function loadServerConfig() {
+  try {
+    const r = await apiFetch("/api/config");
+    if (!r.ok) return;
+    serverConfig = await r.json();
+    const input = document.getElementById("workspace");
+    const saved = localStorage.getItem(WORKSPACE_LS_KEY);
+    const initial =
+      (serverConfig.workspace_editable && saved) ||
+      serverConfig.workspace ||
+      "";
+    if (input && initial) input.value = initial;
+    renderWorkspaceUi();
+  } catch (err) {
+    console.error("loadServerConfig failed:", err);
+  }
+}
+
+async function applyWorkspace() {
+  const path = activeWorkspace();
+  if (!path) return;
+  persistWorkspace(path);
+  wsPath = ".";
+  wsParent = null;
+  if (toolsSheetMode !== "files" && toolsSheetMode !== "term") return;
+  if (toolsSheetMode === "files") {
+    await refreshWorkspace(".");
+    return;
+  }
+  const rootLabel = document.getElementById("ws-root-label");
+  try {
+    const r = await apiFetch(`/api/workspace?${workspaceQuery({})}`);
+    const data = await r.json();
+    if (rootLabel && r.ok) rootLabel.textContent = data.root || "";
+  } catch (_) {
+    /* ignore */
+  }
 }
 
 async function apiFetch(url, options = {}) {
@@ -1587,7 +1683,7 @@ document.getElementById("task-form").addEventListener("submit", async (e) => {
   hideHitlDialog();
   resetTraceState();
   setPhase("启动中", true);
-  const workspace = document.getElementById("workspace").value || null;
+  const workspace = activeWorkspace() || null;
   const use_real_llm = document.getElementById("use-real-llm").checked;
   const model = document.getElementById("llm-model").value.trim() || null;
   const base_url = document.getElementById("llm-base-url").value.trim() || null;
@@ -1868,6 +1964,12 @@ document.getElementById("toc-list").addEventListener("click", (e) => {
 function workspaceQuery(extra) {
   const q = new URLSearchParams(extra || {});
   if (currentSession) q.set("session_id", currentSession);
+  else {
+    const ws = activeWorkspace();
+    if (ws && serverConfig && serverConfig.workspace_editable) {
+      q.set("workspace", ws);
+    }
+  }
   return q.toString();
 }
 
@@ -1975,7 +2077,11 @@ async function runTerminalCommand(command) {
     const r = await apiFetch("/api/workspace/shell", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ command: cmd, session_id: currentSession }),
+      body: JSON.stringify({
+        command: cmd,
+        session_id: currentSession,
+        workspace: currentSession ? null : activeWorkspace(),
+      }),
     });
     const data = await r.json();
     if (!r.ok) throw new Error(data.detail || "shell failed");
@@ -2053,6 +2159,26 @@ document.getElementById("term-form").addEventListener("submit", async (e) => {
   if (toolsSheetMode === "files") refreshWorkspace();
 });
 
+document.getElementById("workspace-apply").addEventListener("click", () => {
+  applyWorkspace();
+});
+
+document.getElementById("workspace-roots").addEventListener("click", (e) => {
+  const btn = e.target.closest(".workspace-root-chip");
+  if (!btn) return;
+  const path = btn.getAttribute("data-path");
+  const input = document.getElementById("workspace");
+  if (input && path) input.value = path;
+  applyWorkspace();
+});
+
+document.getElementById("workspace").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    applyWorkspace();
+  }
+});
+
 (async function boot() {
   // Clear stale login tokens; API falls back to the shared demo guest.
   setAuthSession("", "demo");
@@ -2063,6 +2189,7 @@ document.getElementById("term-form").addEventListener("submit", async (e) => {
   if (empty && empty.classList.contains("trace-empty")) {
     empty.textContent = "在底部输入任务开始；运行中可暂停，完成后可重新输出。";
   }
+  await loadServerConfig();
   await refreshCredStatus();
   await loadLlmDefaults();
   await refreshSessionList();

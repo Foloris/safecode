@@ -79,6 +79,7 @@ class HitlBody(BaseModel):
 class ShellBody(BaseModel):
     command: str = Field(min_length=1)
     session_id: str | None = None
+    workspace: str | None = None
 
 
 class RegenerateBody(BaseModel):
@@ -305,6 +306,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             api_key=api_key,
             model=(model or cfg.llm.model).strip() or cfg.llm.model,
             timeout_sec=cfg.llm.timeout_sec,
+            max_retries=2,
         )
 
     def build_loop(
@@ -499,12 +501,40 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
             pass
         return {"configured": False}
 
+    def _normalize_workspace_root(raw: str) -> Path:
+        root = Path(raw).expanduser().resolve()
+        if not root.exists():
+            raise HTTPException(status_code=400, detail=f"workspace not found: {root}")
+        if not root.is_dir():
+            raise HTTPException(status_code=400, detail=f"workspace is not a directory: {root}")
+        return root
+
+    def _resolve_workspace(
+        session_id: str | None,
+        user: UserRecord | None,
+        workspace_override: str | None = None,
+    ) -> Path:
+        if session_id:
+            if user is None:
+                raise HTTPException(status_code=401, detail="未登录或令牌无效")
+            runtime = get_runtime(session_id, user)
+            return Path(runtime.session.workspace).resolve()
+        if cfg.mode == "demo":
+            return _normalize_workspace_root(cfg.workspace)
+        raw = (workspace_override or cfg.workspace).strip()
+        if not raw:
+            raw = cfg.workspace
+        return _normalize_workspace_root(raw)
+
     @app.post("/api/sessions")
     async def create_session(
         body: CreateSessionBody,
         user: UserRecord = Depends(require_user),
     ) -> dict[str, Any]:
-        workspace = Path(body.workspace or cfg.workspace).resolve()
+        if cfg.mode == "demo":
+            workspace = _normalize_workspace_root(cfg.workspace)
+        else:
+            workspace = _normalize_workspace_root(body.workspace or cfg.workspace)
         workspace.mkdir(parents=True, exist_ok=True)
         session_id = str(uuid.uuid4())
         title = make_session_title(body.task)
@@ -858,31 +888,56 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         persist_runtime(runtime)
         return {"action_id": action_id, "status": status.value}
 
-    def _resolve_workspace(session_id: str | None, user: UserRecord | None) -> Path:
-        if session_id:
-            if user is None:
-                raise HTTPException(status_code=401, detail="未登录或令牌无效")
-            runtime = get_runtime(session_id, user)
-            return Path(runtime.session.workspace).resolve()
-        return Path(cfg.workspace).resolve()
+    @app.get("/api/config")
+    def api_config(
+        user: UserRecord = Depends(require_user),
+    ) -> dict[str, Any]:
+        _ = user
+        ws = _normalize_workspace_root(cfg.workspace)
+        cwd = Path.cwd().resolve()
+        editable = cfg.mode != "demo"
+        roots: list[dict[str, str]] = []
+        if editable:
+            seen: set[str] = set()
+            for label, candidate in (
+                ("当前配置", ws),
+                ("服务启动目录", cwd),
+                ("用户目录", Path.home()),
+            ):
+                try:
+                    resolved = Path(candidate).expanduser().resolve()
+                except OSError:
+                    continue
+                key = str(resolved)
+                if key in seen or not resolved.is_dir():
+                    continue
+                seen.add(key)
+                roots.append({"label": label, "path": key})
+        return {
+            "mode": cfg.mode,
+            "workspace": str(ws),
+            "workspace_editable": editable,
+            "server_cwd": str(cwd),
+            "suggested_roots": roots,
+        }
 
     @app.get("/api/workspace")
     def workspace_info(
         session_id: str | None = None,
+        workspace: str | None = None,
         user: UserRecord = Depends(require_user),
     ) -> dict[str, Any]:
-        root = _resolve_workspace(session_id, user)
-        root.mkdir(parents=True, exist_ok=True)
-        return {"root": str(root), "session_id": session_id}
+        root = _resolve_workspace(session_id, user, workspace)
+        return {"root": str(root), "session_id": session_id, "mode": cfg.mode}
 
     @app.get("/api/workspace/list")
     def workspace_list(
         path: str = ".",
         session_id: str | None = None,
+        workspace: str | None = None,
         user: UserRecord = Depends(require_user),
     ) -> dict[str, Any]:
-        root = _resolve_workspace(session_id, user)
-        root.mkdir(parents=True, exist_ok=True)
+        root = _resolve_workspace(session_id, user, workspace)
         try:
             target = resolve_in_workspace(root, path)
         except Exception as exc:
@@ -922,9 +977,10 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
     def workspace_file(
         path: str,
         session_id: str | None = None,
+        workspace: str | None = None,
         user: UserRecord = Depends(require_user),
     ) -> dict[str, Any]:
-        root = _resolve_workspace(session_id, user)
+        root = _resolve_workspace(session_id, user, workspace)
         try:
             target = resolve_in_workspace(root, path)
         except Exception as exc:
@@ -952,8 +1008,7 @@ def create_app(config: AppConfig | None = None) -> FastAPI:
         body: ShellBody,
         user: UserRecord = Depends(require_user),
     ) -> dict[str, Any]:
-        root = _resolve_workspace(body.session_id, user)
-        root.mkdir(parents=True, exist_ok=True)
+        root = _resolve_workspace(body.session_id, user, body.workspace)
         command = body.command.strip()
         if not command:
             raise HTTPException(status_code=400, detail="command must not be empty")

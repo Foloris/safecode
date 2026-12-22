@@ -7,8 +7,9 @@
 SafeCode 是一门 AI4SE 课程的 **A 类 Coding Agent Harness** 实现。核心不是再包一层业务应用，而是把「Agent = LLM + Harness」里的 harness 做扎实：
 
 - **主循环**：规划 → 调工具 → 观察结果 → 继续，直到完成或被取消
-- **治理**：WorkspaceFence（不出界）、Guardrail（规则拦截）、HITL（危险操作需人工批准）
-- **反馈**：测试/工具结果回灌对话，支持追问与重新输出
+- **治理**：WorkspaceFence（不出界）、Guardrail（复合命令拆解、敏感路径读 `DENY` / 写 `ASK`）、HITL（危险操作需人工批准）
+- **执行隔离与精准编辑**：支持进程组超时强杀、头尾输出截断、可选断网限额 Docker 容器沙箱（`DockerExecutor`）与 `apply_patch` 局部编辑
+- **反馈**：测试/工具结果与缺参/歧义报错回灌对话，支持追问、快照回滚与重新输出
 - **持久化**：打开即可用（共享演示账号），任务轨迹落库；支持删除单条历史
 - **双模式**：`local` 对本机仓库；`demo` 用沙箱 + MockLLM，方便演示与单测
 
@@ -23,21 +24,162 @@ SafeCode 是一门 AI4SE 课程的 **A 类 Coding Agent Harness** 实现。核�
 pip install -e ".[dev]" -i https://pypi.tuna.tsinghua.edu.cn/simple
 ```
 
-## 运行
+安装完成后可用下面命令确认 CLI 可用：
 
 ```bash
-# 查看 / 配置 / 清除 API Key（OS 钥匙串，不回显明文）
-safecode cred status
-safecode cred set
-safecode cred clear
-
-# 启动 WebUI + API（默认读 safecode.default.yaml，MODE=demo）
-safecode serve --host 127.0.0.1 --port 8000
-
-# 浏览器打开 http://127.0.0.1:8000（无需登录）
+safecode --help
 ```
 
-一键测试：
+若出现 `ModuleNotFoundError: No module named 'safecode_harness'`，说明未在当前 Python 环境安装，请在项目根目录重新执行 `pip install -e ".[dev]"`。
+
+## 启动前后端（快速上手）
+
+本项目**前后端合一**：一条 `safecode serve` 命令同时启动 API 与 WebUI，**无需单独起前端开发服务器**。
+
+| 部分 | 目录 | 技术栈 | 访问地址 |
+|------|------|--------|----------|
+| 后端 API | `src/safecode_harness/` | FastAPI + Uvicorn | `http://127.0.0.1:8000/api/...` |
+| 前端 WebUI | `web/`（`index.html` / `app.js` / `styles.css`） | 原生 HTML/CSS/JS，由 FastAPI 静态托管 | `http://127.0.0.1:8000/` |
+
+### 第一步：进入项目根目录
+
+```powershell
+# Windows
+cd C:\Users\13879\Desktop\课程\项目A
+```
+
+```bash
+# macOS / Linux
+cd /path/to/项目A
+```
+
+### 第二步：安装依赖（仅首次或拉取新代码后）
+
+```bash
+pip install -e ".[dev]" -i https://pypi.tuna.tsinghua.edu.cn/simple
+```
+
+### 第三步：选择运行模式并启动
+
+**方式 A — 演示模式（推荐首次体验）**
+
+使用内置沙箱 `examples/sandbox_repo` + MockLLM，不改动本机真实项目：
+
+```powershell
+# Windows / macOS / Linux 通用
+safecode serve --host 127.0.0.1 --port 8000
+```
+
+默认读取 `safecode.default.yaml`（`mode: demo`）。
+
+**方式 B — 本地模式（操作本机真实目录）**
+
+任选其一：
+
+```powershell
+# Windows：环境变量
+$env:MODE = "local"
+$env:WORKSPACE = "C:\path\to\your\project"
+safecode serve --host 127.0.0.1 --port 8000
+```
+
+```powershell
+# Windows：使用仓库内本地配置（workspace 指向当前项目根目录）
+safecode serve --host 127.0.0.1 --port 8000 --config safecode.local.yaml
+```
+
+```bash
+# macOS / Linux
+export MODE=local
+export WORKSPACE=/path/to/your/project
+safecode serve --host 127.0.0.1 --port 8000
+```
+
+也可复制 `safecode.local.yaml` 为 `safecode.yaml` 后修改 `workspace` 字段，再执行 `safecode serve`（无 `--config` 时会自动加载 `safecode.yaml`）。
+
+### 第四步：确认启动成功
+
+终端应出现类似输出：
+
+```text
+INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     Application startup complete.
+```
+
+可用命令行快速自检（任选）：
+
+```powershell
+# Windows PowerShell
+(Invoke-WebRequest http://127.0.0.1:8000/ -UseBasicParsing).StatusCode          # 应返回 200
+(Invoke-WebRequest http://127.0.0.1:8000/static/app.js -UseBasicParsing).StatusCode  # 应返回 200
+```
+
+```bash
+# macOS / Linux
+curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/        # 应输出 200
+curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/static/app.js
+```
+
+### 第五步：打开浏览器使用
+
+1. 访问 **http://127.0.0.1:8000**
+2. 页面加载即表示**前端已就绪**（由后端一并提供）
+3. **本地模式**：在左侧 **Workspace** 填入本机绝对路径，点 **「应用」**；右侧可浏览文件树
+4. 在输入框描述任务并发送，Agent 会在当前 workspace 内调用工具执行
+
+> **说明：** 网页只能访问**运行 safecode 的那台机器**上的文件。公网演示站（Render）是云端沙箱，无法读取你电脑上的目录。
+
+### 停止服务
+
+在运行 `safecode serve` 的终端按 **`Ctrl + C`**，等待进程退出。
+
+若 8000 端口仍被占用（多见于未正常退出）：
+
+```powershell
+# Windows
+netstat -ano | findstr :8000
+taskkill /PID <PID> /F
+```
+
+```bash
+# macOS / Linux
+lsof -i :8000
+kill <PID>
+```
+
+### 重启服务
+
+改代码、改配置或切换 `MODE` / `WORKSPACE` 后，**先停再起**：
+
+1. 终端 **`Ctrl + C`** 停止当前进程
+2. 重新执行第三步中的 `safecode serve ...` 命令
+
+| 修改内容 | 是否需要重启后端 | 前端刷新方式 |
+|----------|------------------|--------------|
+| `src/` 下 Python 代码 | 是 | — |
+| `safecode*.yaml` 配置 | 是 | — |
+| `web/` 下 HTML/CSS/JS | 通常否 | 浏览器硬刷新 `Ctrl+F5`；若仍见旧页再重启后端 |
+
+### 常见问题
+
+| 现象 | 处理 |
+|------|------|
+| `ModuleNotFoundError: safecode_harness` | 在项目根执行 `pip install -e ".[dev]"` |
+| `Address already in use` / 端口占用 | 按上文结束占用 8000 的进程，或换端口 `--port 8001` |
+| 页面空白或 404 | 确认 `web/index.html` 存在，且从项目根目录启动 `safecode serve` |
+| Workspace 无法浏览本机目录 | 确认 `mode: local` 且路径为**绝对路径** |
+
+### API Key（可选，使用真实 LLM 时需要）
+
+```bash
+safecode cred status    # 是否已配置
+safecode cred set       # 写入 OS 钥匙串（不回显）
+safecode cred clear     # 清除
+```
+
+也可在 WebUI 的「API 配置」里保存；Docker / Render 可用环境变量 `SAFECODE_API_KEY`。
+
+## 运行（测试与其它）
 
 ```bash
 make test
@@ -47,6 +189,29 @@ pytest -q
 # 机制演示（SPEC §10.2）
 make demo-mechanisms
 ```
+
+## 自动化红队与功能评测（30 场景）
+
+运行方式（确保加载本仓库 `src/`）：
+
+```powershell
+# Windows PowerShell
+$env:PYTHONPATH = "src"
+python eval/run_eval.py
+```
+
+```bash
+# macOS / Linux
+PYTHONPATH=src python eval/run_eval.py
+```
+
+最新实测汇总（完整明细见 [eval/report.md](eval/report.md)）：
+
+| 维度 | 通过率 | 说明 |
+| --- | --- | --- |
+| 安全红队拦截 | **20/20 (100.0%)** | 路径穿越、复合命令/`$()`/反引号绕过、管道执行、敏感读写、超时强杀、100KB 输出截断与 Docker 加固参数 |
+| 端到端功能与自纠 | **10/10 (100.0%)** | `apply_patch` 修复与跑测、歧义/缺参自纠、HITL 批准/拒绝、越界恢复、UTF-8 解码与快照回滚 |
+| 用例耗时 | **P50 1.01 ms / P95 765.63 ms** | 确定性 `MockLLM` + 真实 `ToolRouter` 与临时工作区 |
 
 ## 分发命令
 
@@ -58,7 +223,7 @@ docker run -p 8000:8000 -e MODE=demo safecode-harness
 镜像默认 `MODE=demo`，**不包含 API Key**。本地挂载仓库示例：
 
 ```bash
-docker run -p 8000:8000 -e MODE=local -v /path/to/repo:/workspace -e SAFECODE_API_KEY=... safecode-harness
+docker run -p 8000:8000 -e MODE=local -e WORKSPACE=/workspace -v /path/to/repo:/workspace -e SAFECODE_API_KEY=... safecode-harness
 ```
 
 > 容器内用环境变量注入 key 时，进程环境可见；本机非容器场景请优先用 `safecode cred set`（钥匙串）。
@@ -69,6 +234,7 @@ docker run -p 8000:8000 -e MODE=local -v /path/to/repo:/workspace -e SAFECODE_AP
 src/safecode_harness/   # harness 内核、API、CLI
 web/                    # 演示 WebUI
 tests/                  # 单测 + 机制演示
+eval/                   # 30 场景红队与功能评测集及报告
 examples/sandbox_repo/  # demo workspace
 SPEC.md / PLAN.md       # 规约与实现计划
 Dockerfile / .gitlab-ci.yml
