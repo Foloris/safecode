@@ -43,7 +43,7 @@
   --sans: "Inter", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --sidebar-w: 256px;
+  --sidebar-w: 272px;
   --topbar-h: 52px;
   --toc-w: 280px;
   --console-w: 360px;
@@ -156,7 +156,7 @@ body {
 
 .brand-text strong {
   display: block;
-  font-size: 0.9rem;
+  font-size: 0.96rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.2;
@@ -201,13 +201,13 @@ body {
 
 .new-task-btn {
   width: 100%;
-  height: 36px;
+  height: 38px;
   padding: 0 0.75rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--line-strong);
   background: var(--surface);
   color: var(--ink);
-  font: 500 0.82rem/1 var(--sans);
+  font: 500 0.88rem/1 var(--sans);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -229,10 +229,10 @@ body {
 }
 
 .sidebar-section-label {
-  font-size: 0.68rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--muted);
-  padding: 0.35rem 0.45rem 0.1rem;
+  padding: 0.45rem 0.55rem 0.2rem;
   letter-spacing: 0.02em;
 }
 
@@ -242,8 +242,8 @@ body {
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding-right: 2px;
+  gap: 8px;
+  padding: 0.2rem 3px 0.6rem 0;
 }
 
 .session-list::-webkit-scrollbar {
@@ -256,8 +256,8 @@ body {
 }
 
 .sidebar-empty {
-  margin: 0.6rem 0.5rem;
-  font-size: 0.78rem;
+  margin: 0.6rem 0.55rem;
+  font-size: 0.85rem;
   color: var(--muted);
 }
 
@@ -265,10 +265,29 @@ body {
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: var(--radius-sm);
+  border-radius: 10px;
   border: 1px solid transparent;
   background: transparent;
-  transition: background-color 0.12s ease, border-color 0.12s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.session-item::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -4.5px;
+  height: 1px;
+  background: rgba(17, 24, 39, 0.06);
+  pointer-events: none;
+}
+
+.session-item:last-child::after,
+.session-item:hover::after,
+.session-item.is-active::after,
+.session-item:has(+ .session-item:hover)::after,
+.session-item:has(+ .session-item.is-active)::after {
+  opacity: 0;
 }
 
 .session-item:hover {
@@ -278,7 +297,7 @@ body {
 .session-item.is-active {
   background: var(--surface);
   border-color: var(--line);
-  box-shadow: var(--shadow-xs);
+  box-shadow: inset 3px 0 0 var(--accent), var(--shadow-xs);
 }
 
 .session-item-main {
@@ -288,12 +307,12 @@ body {
   background: transparent;
   color: inherit;
   text-align: left;
-  padding: 0.5rem 2rem 0.5rem 0.55rem;
-  border-radius: var(--radius-sm);
+  padding: 0.65rem 2.25rem 0.65rem 0.72rem;
+  border-radius: 10px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: 0.18rem;
+  gap: 0.3rem;
   font: inherit;
 }
 
@@ -304,13 +323,13 @@ body {
 }
 
 .session-item-title {
-  font-size: 0.8rem;
+  font-size: 0.9rem;
   font-weight: 500;
   color: var(--ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  line-height: 1.3;
+  line-height: 1.4;
 }
 
 .session-item.is-active .session-item-title {
@@ -320,23 +339,50 @@ body {
 .session-item-meta {
   display: flex;
   align-items: center;
-  gap: 0.35rem;
-  font: 500 0.67rem/1.2 var(--mono);
+  gap: 0.45rem;
+  font: 500 0.76rem/1.3 var(--mono);
   color: var(--muted);
+}
+
+.session-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  color: var(--ink-secondary);
+}
+
+.session-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--muted-light);
+  flex: none;
+}
+
+.session-status.ok::before { background: var(--ok); }
+.session-status.warn::before { background: var(--warn); }
+.session-status.bad::before { background: var(--bad); }
+.session-status.running::before { background: var(--accent); }
+
+.session-mode:not(:empty)::before {
+  content: "·";
+  margin-right: 0.45rem;
+  color: var(--muted-light);
 }
 
 .session-item-meta .pill {
   padding: 0.08rem 0.38rem;
-  font-size: 0.62rem;
+  font-size: 0.68rem;
 }
 
 .session-delete {
   position: absolute;
-  right: 6px;
+  right: 8px;
   top: 50%;
   transform: translateY(-50%);
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: 0;
   border-radius: 6px;
@@ -387,7 +433,7 @@ body {
 
 .account-label {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: 0.84rem;
   font-weight: 600;
   color: var(--ink-secondary);
 }
@@ -395,7 +441,7 @@ body {
 .cred-mini {
   margin: 0;
   padding-left: 0.95rem;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   color: var(--muted);
 }
 

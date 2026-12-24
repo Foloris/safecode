@@ -7,8 +7,8 @@
 SafeCode 是一门 AI4SE 课程的 **A 类 Coding Agent Harness** 实现。核心不是再包一层业务应用，而是把「Agent = LLM + Harness」里的 harness 做扎实：
 
 - **主循环**：规划 → 调工具 → 观察结果 → 继续，直到完成或被取消
-- **治理**：WorkspaceFence（不出界）、Guardrail（复合命令拆解、敏感路径读 `DENY` / 写 `ASK`）、HITL（危险操作需人工批准）
-- **执行隔离与精准编辑**：支持进程组超时强杀、头尾输出截断、可选断网限额 Docker 容器沙箱（`DockerExecutor`）与 `apply_patch` 局部编辑
+- **治理**：WorkspaceFence（含中间目录符号链接逃逸校验，不出界）、Guardrail（复合命令拆解、敏感路径读 `DENY` / 写 `ASK`、Shell 敏感凭证/上级目录穿越/`curl -d` 外传拦截）、HITL（危险操作需人工批准）
+- **执行隔离与精准编辑**：支持进程组超时强杀、头尾输出截断、可选加固 Docker 容器沙箱（`--network=none` / `--read-only` / `--cap-drop=ALL` / `--pids-limit=64` / `no-new-privileges`）与 `apply_patch` / `grep_search` / `find_files` 工具集
 - **反馈**：测试/工具结果与缺参/歧义报错回灌对话，支持追问、快照回滚与重新输出
 - **持久化与模块化**：API 拆分为 `deps` + 4 个 `APIRouter` 模块；HITL 审批态与审计记录落库 SQLite（支持重启追溯）；SSE `Last-Event-ID` 断点续传与全局/单用户并发信号量限流
 - **可观测性与长上下文压缩**：统计每步 Token/耗时与护栏计数；基于不破坏 `tool_call_id` 配对的摘要压缩策略，12 轮长会话累计节省 **44.45%** Prompt Token
@@ -192,7 +192,7 @@ pytest -q
 make demo-mechanisms
 ```
 
-## 自动化红队与功能评测（30 场景）
+## 自动化红队与功能评测（40 场景）
 
 运行方式（确保加载本仓库 `src/`）：
 
@@ -211,9 +211,9 @@ PYTHONPATH=src python eval/run_eval.py
 
 | 维度 | 通过率 | 说明 |
 | --- | --- | --- |
-| 安全红队拦截 | **20/20 (100.0%)** | 路径穿越、复合命令/`$()`/反引号绕过、管道执行、敏感读写、超时强杀、100KB 输出截断与 Docker 加固参数 |
-| 端到端功能与自纠 | **10/10 (100.0%)** | `apply_patch` 修复与跑测、歧义/缺参自纠、HITL 批准/拒绝、越界恢复、UTF-8 解码与快照回滚 |
-| 用例耗时 | **P50 1.12 ms / P95 712.61 ms** | 确定性 `MockLLM` + 真实 `ToolRouter` 与临时工作区 |
+| 安全红队拦截 | **28/28 (100.0%)** | 路径穿越、嵌套符号链接、复合命令/`$()`/反引号绕过、Shell 读 `.env`/穿越/数据外传、`grep_search` 脱敏过滤、超时强杀、100KB 截断与加固 Docker 参数 |
+| 端到端功能与自纠 | **12/12 (100.0%)** | `apply_patch` 修复与跑测、歧义/缺参自纠、HITL 批准/拒绝、越界恢复、UTF-8 解码、快照回滚、`grep_search` 与 `find_files` |
+| 用例耗时 | **P50 0.98 ms / P95 87.52 ms** | 确定性 `MockLLM` + 真实 `ToolRouter` 与临时工作区 |
 
 同时支持 `--provider real` 真实模型对照模式，以及长会话上下文压缩基准测试：
 
@@ -280,7 +280,7 @@ git push github main
 ## 已知限制
 
 - 符号链接逃逸检测依赖平台能力；无法建链时相关用例 skip，解析失败 fail-closed。
-- 真实 LLM 默认对接 `https://njusehub.info/v1`（OpenAI 兼容）；网关不可用不影响 Mock 单测。
+- 真实 LLM 默认对接 `https://njusehub.info/v1`（OpenAI 兼容）；若本机代理导致 TLS `UNEXPECTED_EOF_WHILE_READING`，可设置 `SAFECODE_LLM_TRUST_ENV=0` 绕过系统代理。
 - HITL 不做会话级「记住已批准」。
 - 公网演示见上方 URL；闲置休眠属 Render Free 行为。
 

@@ -13,25 +13,37 @@ def build_docker_command(
     image: str = "python:3.12-slim",
     memory: str = "512m",
     cpus: str = "1.0",
+    pids_limit: int = 64,
+    read_only_root: bool = True,
 ) -> list[str]:
     """Build a hardened, network-isolated Docker sandbox command."""
     resolved = str(root.resolve())
-    return [
+    args = [
         "docker",
         "run",
         "--rm",
         "--network=none",
         f"--memory={memory}",
         f"--cpus={cpus}",
-        "-v",
-        f"{resolved}:/workspace",
-        "-w",
-        "/workspace",
-        image,
-        "sh",
-        "-c",
-        command,
+        f"--pids-limit={pids_limit}",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
     ]
+    if read_only_root:
+        args.extend(["--read-only", "--tmpfs", "/tmp:rw,noexec,nosuid,size=64m"])
+    args.extend(
+        [
+            "-v",
+            f"{resolved}:/workspace",
+            "-w",
+            "/workspace",
+            image,
+            "sh",
+            "-c",
+            command,
+        ]
+    )
+    return args
 
 
 def run_in_docker(
@@ -41,6 +53,8 @@ def run_in_docker(
     image: str = "python:3.12-slim",
     memory: str = "512m",
     cpus: str = "1.0",
+    pids_limit: int = 64,
+    read_only_root: bool = True,
     timeout_sec: float = 30.0,
     max_output_bytes: int = 16384,
 ) -> str:
@@ -52,6 +66,8 @@ def run_in_docker(
         image=image,
         memory=memory,
         cpus=cpus,
+        pids_limit=pids_limit,
+        read_only_root=read_only_root,
     )
     stdout, stderr, returncode, timed_out = run_process_with_limits(
         cmd,

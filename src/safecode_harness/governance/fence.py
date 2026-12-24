@@ -22,20 +22,25 @@ class WorkspaceFence:
             raw = action.args[key]
             try:
                 cand = self._candidate(str(raw))
-                # Check the link itself before following (avoid resolve-then-is_symlink).
-                if cand.is_symlink():
-                    try:
-                        target = cand.resolve()
-                    except OSError:
-                        return Verdict(
-                            VerdictKind.DENY, f"unresolvable symlink: {raw}", "fence"
-                        )
-                    if not target.is_relative_to(self.root):
-                        return Verdict(
-                            VerdictKind.DENY,
-                            f"symlink escapes workspace: {raw}",
-                            "fence",
-                        )
+                # Inspect intermediate symlink components before resolving to block nested link escapes.
+                cur = cand
+                while True:
+                    if cur.is_symlink():
+                        try:
+                            target = cur.resolve()
+                        except OSError:
+                            return Verdict(
+                                VerdictKind.DENY, f"unresolvable symlink: {raw}", "fence"
+                            )
+                        if not target.is_relative_to(self.root):
+                            return Verdict(
+                                VerdictKind.DENY,
+                                f"symlink escapes workspace: {raw}",
+                                "fence",
+                            )
+                    if cur == self.root or cur.parent == cur:
+                        break
+                    cur = cur.parent
                 resolved = cand.resolve()
             except (OSError, ValueError):
                 return Verdict(VerdictKind.DENY, f"path escapes workspace: {raw}", "fence")

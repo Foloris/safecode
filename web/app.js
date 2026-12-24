@@ -642,6 +642,8 @@ function eventTitle(ev) {
       if (tool === "apply_patch" && args.path) return `修改 ${args.path}`;
       if (tool === "read_file" && args.path) return `读取 ${args.path}`;
       if (tool === "list_dir") return `列出 ${args.path || "."}`;
+      if (tool === "grep_search") return `搜索 ${args.pattern || ""}`;
+      if (tool === "find_files") return `查找 ${args.pattern || "*"}`;
       if (tool === "run_shell" || tool === "shell") {
         const cmd = String(args.command || "");
         return cmd.length > 48 ? `执行 ${cmd.slice(0, 48)}…` : `执行 ${cmd || "shell"}`;

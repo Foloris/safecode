@@ -73,6 +73,32 @@ BUILTIN_TOOL_SPECS: list[ToolSpec] = [
             "properties": {"command": {"type": "string"}},
         },
     ),
+    ToolSpec(
+        "grep_search",
+        "Search text across workspace files by regex, skipping binaries, noise dirs, and sensitive files.",
+        {
+            "type": "object",
+            "properties": {
+                "pattern": {"type": "string"},
+                "path": {"type": "string"},
+                "include": {"type": "string"},
+                "max_results": {"type": "integer"},
+            },
+            "required": ["pattern"],
+        },
+    ),
+    ToolSpec(
+        "find_files",
+        "Find files in the workspace matching a glob pattern (e.g. '*.py').",
+        {
+            "type": "object",
+            "properties": {
+                "pattern": {"type": "string"},
+                "path": {"type": "string"},
+                "max_results": {"type": "integer"},
+            },
+        },
+    ),
 ]
 
 
@@ -199,6 +225,25 @@ def build_default_registry(
             root, str(action.args.get("command", "pytest -q"))
         )
 
+    def _grep_search(action: Action) -> str:
+        args = action.args
+        return fs.grep_search(
+            root,
+            str(args["pattern"]),
+            path=str(args.get("path", ".")),
+            include=str(args.get("include", "*")),
+            max_results=int(args.get("max_results", 50)),
+        )
+
+    def _find_files(action: Action) -> str:
+        args = action.args
+        return fs.find_files(
+            root,
+            pattern=str(args.get("pattern", "*")),
+            path=str(args.get("path", ".")),
+            max_results=int(args.get("max_results", 100)),
+        )
+
     definitions = [
         ToolDefinition(
             "read_file",
@@ -245,6 +290,21 @@ def build_default_registry(
             BUILTIN_TOOL_SPECS[5].parameters,
             risk="exec",
             handler=_run_tests,
+        ),
+        ToolDefinition(
+            "grep_search",
+            BUILTIN_TOOL_SPECS[6].description,
+            BUILTIN_TOOL_SPECS[6].parameters,
+            risk="read",
+            handler=_grep_search,
+            required_args=("pattern",),
+        ),
+        ToolDefinition(
+            "find_files",
+            BUILTIN_TOOL_SPECS[7].description,
+            BUILTIN_TOOL_SPECS[7].parameters,
+            risk="read",
+            handler=_find_files,
         ),
     ]
     for definition in definitions:

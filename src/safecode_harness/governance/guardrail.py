@@ -20,6 +20,24 @@ DEFAULT_SENSITIVE_READ_PATTERNS: list[str] = [
     r"\.(?:pem|key)$",
 ]
 
+DEFAULT_SHELL_SENSITIVE_TOKEN_PATTERNS: list[str] = [
+    r"(?:^|[\s\"'=;/\\(\[]|\./)\.env(?:\.[\w-]+)?(?:$|[\s\"'`);|&\]])",
+    r"(?:^|[\s\"'=;/\\(\[]|\./)id_(?:rsa|ed25519|ecdsa|dsa)(?:$|[\s\"'`);|&\]])",
+    r"(?:^|[\s\"'=;/\\(\[]|\./)[^\s\"'/\\]+\.(?:pem|key)(?:$|[\s\"'`);|&\]])",
+]
+
+DEFAULT_SHELL_TRAVERSAL_PATTERNS: list[str] = [
+    r"(?:^|[\s\"'=;/\\])\.\.(?:[/\\]|$)",
+    r"\bcd\s+\.\.(?:[/\\\s]|$)",
+]
+
+DEFAULT_EXFILTRATION_PATTERNS: list[str] = [
+    r"\bcurl\b[^\n]*(?:\s(?:-d|-F|-T)\b|--data(?:-[a-z]+)?\b|--upload-file\b|--form\b)",
+    r"\bwget\b[^\n]*(?:--post-file\b|--post-data\b)",
+    r"\b(?:nc|ncat|netcat)\b[^\n]*(?:<|@)",
+    r"\b(?:Invoke-WebRequest|Invoke-RestMethod|iwr|irm)\b[^\n]*(?:-Method\s+Post|-InFile|-Body)\b",
+]
+
 
 def _extract_substitutions(text: str) -> list[str]:
     """Extract command substitutions from $(...) and backticks."""
@@ -146,6 +164,15 @@ class GuardRules:
     sensitive_read_patterns: list[str] = field(
         default_factory=lambda: list(DEFAULT_SENSITIVE_READ_PATTERNS)
     )
+    shell_sensitive_patterns: list[str] = field(
+        default_factory=lambda: list(DEFAULT_SHELL_SENSITIVE_TOKEN_PATTERNS)
+    )
+    shell_traversal_patterns: list[str] = field(
+        default_factory=lambda: list(DEFAULT_SHELL_TRAVERSAL_PATTERNS)
+    )
+    exfiltration_patterns: list[str] = field(
+        default_factory=lambda: list(DEFAULT_EXFILTRATION_PATTERNS)
+    )
 
 
 class Guardrail:
@@ -157,6 +184,15 @@ class Guardrail:
         ]
         self._sensitive_read = [
             re.compile(p, re.I) for p in rules.sensitive_read_patterns
+        ]
+        self._shell_sensitive = [
+            re.compile(p, re.I) for p in rules.shell_sensitive_patterns
+        ]
+        self._shell_traversal = [
+            re.compile(p, re.I) for p in rules.shell_traversal_patterns
+        ]
+        self._exfiltration = [
+            re.compile(p, re.I) for p in rules.exfiltration_patterns
         ]
 
     def _matches_any(self, patterns: list[re.Pattern[str]], text: str) -> int | None:
@@ -177,7 +213,7 @@ class Guardrail:
                 )
             return Verdict(VerdictKind.ALLOW, "read-only tool", "default_allow")
 
-        if action.tool == "list_dir":
+        if action.tool in {"list_dir", "grep_search", "find_files"}:
             return Verdict(VerdictKind.ALLOW, "read-only tool", "default_allow")
 
         if action.tool in {"write_file", "apply_patch"}:
@@ -206,6 +242,30 @@ class Guardrail:
                         VerdictKind.DENY,
                         f"matched deny rule {hit} in segment: {candidate[:80]}",
                         f"deny_{hit}",
+                    )
+            for candidate in candidates:
+                hit = self._matches_any(self._shell_sensitive, candidate)
+                if hit is not None:
+                    return Verdict(
+                        VerdictKind.DENY,
+                        f"blocked shell access to sensitive file in segment: {candidate[:80]}",
+                        "sensitive_shell_read",
+                    )
+            for candidate in candidates:
+                hit = self._matches_any(self._shell_traversal, candidate)
+                if hit is not None:
+                    return Verdict(
+                        VerdictKind.DENY,
+                        f"blocked shell parent-directory traversal in segment: {candidate[:80]}",
+                        "shell_path_traversal",
+                    )
+            for candidate in candidates:
+                hit = self._matches_any(self._exfiltration, candidate)
+                if hit is not None:
+                    return Verdict(
+                        VerdictKind.DENY,
+                        f"blocked potential data exfiltration command in segment: {candidate[:80]}",
+                        "exfiltration_deny",
                     )
             for candidate in candidates:
                 hit = self._matches_any(self._ask, candidate)

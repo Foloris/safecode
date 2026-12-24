@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import time
 import uuid
@@ -69,21 +70,26 @@ class OpenAICompatLLM:
         client: httpx.Client | None = None,
         timeout_sec: float = 300.0,
         max_retries: int = 1,
+        trust_env: bool | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
         self.timeout_sec = float(timeout_sec)
         self.max_retries = max(0, int(max_retries))
+        if trust_env is None:
+            trust_env = os.getenv("SAFECODE_LLM_TRUST_ENV", "1").strip() != "0"
+        self._trust_env = bool(trust_env)
         self._owns_client = client is None
         self._client = client or httpx.Client(
+            trust_env=self._trust_env,
             timeout=httpx.Timeout(
                 self.timeout_sec,
                 connect=min(30.0, self.timeout_sec),
                 read=self.timeout_sec,
                 write=min(60.0, self.timeout_sec),
                 pool=min(30.0, self.timeout_sec),
-            )
+            ),
         )
 
     def _to_api_messages(self, messages: list[Message]) -> list[dict[str, Any]]:
@@ -196,6 +202,20 @@ class OpenAICompatLLM:
                     ) from exc
                 raise RuntimeError(
                     f"LLM HTTP {status}（{self.base_url}，model={self.model}）：{exc}"
+                ) from exc
+            except (httpx.ConnectError, httpx.RemoteProtocolError, httpx.ReadError) as exc:
+                if attempt + 1 < attempts:
+                    time.sleep(0.4)
+                    continue
+                detail = str(exc)
+                hint = ""
+                if "UNEXPECTED_EOF_WHILE_READING" in detail:
+                    hint = (
+                        "；提示：检测到 TLS 异常断连，如本机开启了代理请为该域名设置直连"
+                        "或设置环境变量 SAFECODE_LLM_TRUST_ENV=0"
+                    )
+                raise RuntimeError(
+                    f"LLM 网络错误（{self.base_url}，model={self.model}）：{exc}{hint}"
                 ) from exc
             except httpx.HTTPError as exc:
                 raise RuntimeError(
